@@ -1,88 +1,277 @@
 (() => {
   "use strict";
 
-  const STORE_KEY = "freelance-calendar-v1";
-  const $ = (sel) => document.querySelector(sel);
+  const STORE_KEY = "show-calendar-v2";
+  const OLD_KEY = "freelance-calendar-v1";
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-  // ---------- State ----------
-  const defaultState = () => ({ clients: [], gigs: [], days: {}, currency: "USD" });
+  const STATUS = { hold1: "1st hold", hold2: "2nd hold", confirmed: "Confirmed", invoiced: "Invoiced", paid: "Paid" };
+  const DAY_TYPES = { show: "Show", setup: "Load-in / rehearsal", travel: "Travel", dark: "Dark" };
+  const DAY_SHORT = { show: "", setup: "Load-in", travel: "Travel", dark: "Dark" };
+  const PACKAGES = { small: "Small system", big: "Big system", oversea: "Overseas", custom: "Custom rate" };
+  const CONTACT_ROLES = ["Production manager", "Technical director", "LED / projection vendor"];
 
-  function load() {
-    try {
-      const raw = localStorage.getItem(STORE_KEY);
-      if (!raw) return defaultState();
-      return { ...defaultState(), ...JSON.parse(raw) };
-    } catch {
-      return defaultState();
-    }
-  }
-  let state = load();
-  const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
-  const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  const DEFAULT_RATES = {
+    packages: { small: 5000, big: 8000, oversea: 10000 },
+    transport: 2000,       // overseas jobs, once per job
+    playback: 3500,        // Mac Studio playback system, per day
+    pct: 3,                // added on top of the day rate
+    pctOnExt: false,
+    pctOnPlayback: false,
+    baseHours: 12,
+    maxHours: 14,
+    extFee: 2000,          // a day longer than baseHours
+    dayPct: { show: 100, setup: 100, travel: 50, dark: 50 },
+    turnaround: 10,
+  };
+  const DEFAULT_REMIND = { callLead: 2, eve: true, eveTime: "18:00", holds: true, invoices: true };
+  const DEFAULT_KIT = ["Mac Studio M5 Ultra", "Software dongles", "Thunderbolt cables", "Decimators", "EDID minders", "5GHz router"];
 
-  // ---------- Date helpers ----------
+  // ---------- Helpers ----------
   const pad = (n) => String(n).padStart(2, "0");
   const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const parseISO = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
   const todayISO = () => iso(new Date());
+  const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate() + n); return iso(d); };
   const daysBetween = (a, b) => Math.round((parseISO(b) - parseISO(a)) / 86400000);
-  const fmtDay = (s) => parseISO(s).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
-  const fmtLong = (s) => parseISO(s).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const fmtDay = (s) => parseISO(s).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  const fmtLong = (s) => parseISO(s).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  const money = (n) => "฿" + (Number(n) || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const num = (v, fallback = 0) => (v === "" || v == null || isNaN(+v) ? fallback : +v);
+  const byDate = (a, b) => a.date.localeCompare(b.date) || (a.call || "").localeCompare(b.call || "");
+  const isHold = (j) => j.status === "hold1" || j.status === "hold2";
+
+  // ---------- State ----------
+  const defaultState = () => ({
+    jobs: [], days: {}, rates: structuredClone(DEFAULT_RATES), remind: { ...DEFAULT_REMIND },
+    kitTemplate: [...DEFAULT_KIT], fired: {},
+  });
+
+  function normalise(s) {
+    const d = defaultState();
+    const out = { ...d, ...s };
+    out.rates = { ...d.rates, ...(s.rates || {}) };
+    out.rates.packages = { ...d.rates.packages, ...(s.rates?.packages || {}) };
+    out.rates.dayPct = { ...d.rates.dayPct, ...(s.rates?.dayPct || {}) };
+    out.remind = { ...d.remind, ...(s.remind || {}) };
+    out.jobs = (out.jobs || []).map((j) => ({ ...blankJobFields(), ...j }));
+    return out;
+  }
+
+  function blankJobFields() {
+    return {
+      title: "", client: "", venue: "", city: "", status: "hold1", holdUntil: "", invoiceDue: "",
+      package: "small", customRate: "", transport: "", days: [], notes: "", travel: "", tech: "",
+      contacts: CONTACT_ROLES.map((role) => ({ role, name: "", phone: "" })), kit: [],
+    };
+  }
+
+  // Bring over gigs from the first version of this app
+  function migrateOld(raw) {
+    const old = JSON.parse(raw);
+    const s = defaultState();
+    s.days = old.days || {};
+    const clients = Object.fromEntries((old.clients || []).map((c) => [c.id, c.name]));
+    for (const g of old.gigs || []) {
+      s.jobs.push({
+        ...blankJobFields(), id: g.id || uid(), title: g.title || "Untitled", client: clients[g.clientId] || "",
+        status: g.invoice === "paid" ? "paid" : g.invoice === "sent" ? "invoiced" : "confirmed",
+        invoiceDue: g.invoiceDue || "", notes: g.notes || "", package: "custom",
+        customRate: g.rateType === "flat" ? g.rate || "" : "",
+        days: [{ id: uid(), date: g.date, type: "show", call: g.start || "", wrap: g.end || "", playback: false, gid: "" }],
+      });
+    }
+    return s;
+  }
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (raw) return normalise(JSON.parse(raw));
+      const old = localStorage.getItem(OLD_KEY);
+      if (old) return normalise(migrateOld(old));
+    } catch { /* start fresh */ }
+    return defaultState();
+  }
+  let state = load();
+  const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  const syncSoon = () => window.FCSync?.schedule();
+  const markDirty = (j) => { j.gDirty = (j.gDirty || 0) + 1; };
 
   let view = new Date();
   view.setDate(1);
 
-  // ---------- Money ----------
-  const money = (n) => new Intl.NumberFormat(undefined, {
-    style: "currency", currency: state.currency, maximumFractionDigits: n % 1 ? 2 : 0,
-  }).format(n || 0);
-
-  function gigHours(g) {
-    if (g.hours !== "" && g.hours != null && !isNaN(+g.hours)) return +g.hours;
-    if (g.start && g.end) {
-      const [sh, sm] = g.start.split(":").map(Number);
-      const [eh, em] = g.end.split(":").map(Number);
-      let mins = eh * 60 + em - (sh * 60 + sm);
-      if (mins < 0) mins += 24 * 60;
-      return mins / 60;
-    }
-    return 0;
+  // ---------- Fees ----------
+  // Hours worked on a day, or null if call/wrap aren't both set
+  function dayHours(d) {
+    if (!d.call || !d.wrap) return null;
+    const [ch, cm] = d.call.split(":").map(Number);
+    const [wh, wm] = d.wrap.split(":").map(Number);
+    let mins = wh * 60 + wm - (ch * 60 + cm);
+    if (mins <= 0) mins += 1440;
+    return mins / 60;
   }
-  const gigValue = (g) => (g.rateType === "flat" ? +g.rate || 0 : (+g.rate || 0) * gigHours(g));
+  const dayRate = (job) => (job.package === "custom" ? num(job.customRate) : num(state.rates.packages[job.package]));
+  const jobTransport = (job) => (job.transport !== "" && job.transport != null
+    ? num(job.transport) : job.package === "oversea" ? num(state.rates.transport) : 0);
 
-  const clientById = (id) => state.clients.find((c) => c.id === id);
-  const clientColor = (g) => clientById(g.clientId)?.color || "#3E6FD8";
-  const clientName = (g) => clientById(g.clientId)?.name || "No client";
+  function jobCalc(job) {
+    const r = state.rates;
+    const rate = dayRate(job);
+    const pctOf = (base, ext, pb) => (num(r.pct) / 100) * (base + (r.pctOnExt ? ext : 0) + (r.pctOnPlayback ? pb : 0));
+    const groups = {};
+    const perDay = {};
+    let labor = 0, ext = 0, pb = 0, extDays = 0, pbDays = 0;
+    for (const d of job.days) {
+      const pct = num(r.dayPct[d.type], 100);
+      const base = rate * pct / 100;
+      const h = dayHours(d);
+      const e = h != null && h > num(r.baseHours) ? num(r.extFee) : 0;
+      const p = d.playback ? num(r.playback) : 0;
+      labor += base; ext += e; pb += p;
+      if (e) extDays++;
+      if (p) pbDays++;
+      (groups[d.type] ||= { n: 0, each: base, pct }).n++;
+      perDay[d.date] = (perDay[d.date] || 0) + base + e + p + pctOf(base, e, p);
+    }
+    const pctAmount = pctOf(labor, ext, pb);
+    const transport = jobTransport(job);
+    const first = [...job.days].sort(byDate)[0];
+    if (first && transport) perDay[first.date] += transport;
 
-  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    const lines = [];
+    for (const type of Object.keys(DAY_TYPES)) {
+      const g = groups[type];
+      if (!g) continue;
+      const kind = `${DAY_TYPES[type].toLowerCase()} day${g.n > 1 ? "s" : ""}`;
+      lines.push({ label: `${g.n} ${kind} at ${money(g.each)}${g.pct !== 100 ? ` (${g.pct}%)` : ""}`, amount: g.n * g.each });
+    }
+    if (pctAmount) {
+      const on = ["day rate", r.pctOnExt && ext ? "long days" : "", r.pctOnPlayback && pb ? "playback" : ""].filter(Boolean).join(", ");
+      lines.push({ label: `Plus ${num(r.pct)}% on ${on}`, amount: pctAmount });
+    }
+    if (ext) lines.push({ label: `${extDays} long day${extDays > 1 ? "s" : ""} (over ${num(r.baseHours)} hr) at ${money(r.extFee)}`, amount: ext });
+    if (pb) lines.push({ label: `Playback system, ${pbDays} day${pbDays > 1 ? "s" : ""} at ${money(r.playback)}`, amount: pb });
+    if (transport) lines.push({ label: "Transport", amount: transport });
+    return { lines, total: labor + ext + pb + pctAmount + transport, perDay };
+  }
+
+  // ---------- Warnings ----------
+  const startOf = (d) => (d.call ? new Date(`${d.date}T${d.call}:00`).getTime() : null);
+  function endOf(d) {
+    const s = startOf(d);
+    if (s == null) return null;
+    const h = dayHours(d);
+    return h == null ? null : s + h * 3600000;
+  }
+
+  function computeIssues() {
+    const out = [];
+    const today = todayISO();
+    const r = state.rates;
+    const slots = [];
+    for (const j of state.jobs) for (const d of j.days) slots.push({ j, d });
+    slots.sort((a, b) => byDate(a.d, b.d));
+
+    // Two jobs on one date, and the playback kit double-booked
+    const byDay = {};
+    for (const s of slots) if (s.d.date >= today) (byDay[s.d.date] ||= []).push(s);
+    const seen = new Set();
+    for (const [date, list] of Object.entries(byDay)) {
+      for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
+        const A = list[a], B = list[b];
+        if (A.j === B.j) continue;
+        const key = [A.j.id, B.j.id].sort().join("|");
+        const kit = A.d.playback && B.d.playback;
+        if (seen.has(key + kit)) continue;
+        seen.add(key + kit);
+        out.push({
+          level: "bad", jobIds: [A.j.id, B.j.id], when: date,
+          text: kit ? `Playback system is on two jobs on ${fmtDay(date)}` : `Two jobs on ${fmtDay(date)}`,
+          sub: `${A.j.title} (${STATUS[A.j.status]}) and ${B.j.title} (${STATUS[B.j.status]})`,
+        });
+      }
+    }
+
+    // Short rest between one wrap and the next call
+    const timed = slots.filter((s) => s.d.date >= today && startOf(s.d) != null).sort((a, b) => startOf(a.d) - startOf(b.d));
+    for (let i = 1; i < timed.length; i++) {
+      const prev = timed[i - 1], next = timed[i];
+      const end = endOf(prev.d);
+      if (end == null) continue;
+      const gap = (startOf(next.d) - end) / 3600000;
+      if (gap >= 0 && gap < num(r.turnaround)) {
+        out.push({
+          level: "warn", jobIds: [next.j.id, prev.j.id], when: next.d.date,
+          text: `Only ${+gap.toFixed(1)} hr rest before ${fmtDay(next.d.date)}`,
+          sub: `${prev.j.title} wraps ${prev.d.wrap}, ${next.j.title} calls ${next.d.call}`,
+        });
+      }
+    }
+
+    for (const j of state.jobs) {
+      const days = [...j.days].sort(byDate);
+      for (const d of days) {
+        const h = dayHours(d);
+        if (h != null && h > num(r.maxHours) && d.date >= addDays(today, -7)) {
+          out.push({ level: "warn", jobIds: [j.id], when: d.date, text: `${+h.toFixed(1)} hr day on ${fmtDay(d.date)}`, sub: `${j.title}. Your longest day is ${num(r.maxHours)} hr.` });
+        }
+      }
+      if (isHold(j) && j.holdUntil) {
+        const n = daysBetween(today, j.holdUntil);
+        if (n <= 3) out.push({ level: n < 0 ? "bad" : "warn", jobIds: [j.id], when: j.holdUntil, text: n < 0 ? `Hold ended ${-n} day${n < -1 ? "s" : ""} ago` : n === 0 ? "Hold ends today" : `Hold ends in ${n} day${n > 1 ? "s" : ""}`, sub: `${j.title}. Confirm it or release the dates.` });
+      }
+      if (j.status === "invoiced" && j.invoiceDue && j.invoiceDue < today) {
+        out.push({ level: "bad", jobIds: [j.id], when: j.invoiceDue, text: `Invoice overdue since ${fmtDay(j.invoiceDue)}`, sub: `${j.title}, ${money(jobCalc(j).total)}` });
+      }
+      if (j.status === "confirmed" && days.length && days.at(-1).date < today) {
+        out.push({ level: "warn", jobIds: [j.id], when: days.at(-1).date, text: "Finished, not invoiced", sub: `${j.title}, ${money(jobCalc(j).total)}` });
+      }
+    }
+    return out.sort((a, b) => (a.level === b.level ? a.when.localeCompare(b.when) : a.level === "bad" ? -1 : 1));
+  }
 
   // ---------- Render: calendar ----------
+  function googleEventsByDate() {
+    const out = {};
+    const gc = state.gcal;
+    if (!gc?.connected || !gc.events) return out;
+    for (const e of Object.values(gc.events)) {
+      const d = parseISO(e.date);
+      const last = e.endDate || e.date;
+      for (let i = 0; i < 62 && iso(d) <= last; i++, d.setDate(d.getDate() + 1)) (out[iso(d)] ||= []).push(e);
+    }
+    return out;
+  }
+
+  function slotsByDate() {
+    const out = {};
+    for (const job of state.jobs) for (const day of job.days) (out[day.date] ||= []).push({ job, day });
+    return out;
+  }
+
   function renderCalendar() {
     const y = view.getFullYear(), m = view.getMonth();
-    const monthName = view.toLocaleDateString(undefined, { month: "long" });
-    $("#monthTitle").innerHTML = `${esc(monthName)}<small>${y}</small>`;
-
+    $("#monthTitle").innerHTML = `${esc(view.toLocaleDateString("en-GB", { month: "long" }))}<small>${y}</small>`;
     const first = new Date(y, m, 1);
-    const offset = (first.getDay() + 6) % 7; // Monday-first
+    const offset = (first.getDay() + 6) % 7; // Monday first
     const start = new Date(y, m, 1 - offset);
-    const daysInMonth = new Date(y, m + 1, 0).getDate();
-    const cells = Math.ceil((offset + daysInMonth) / 7) * 7;
+    const cells = Math.ceil((offset + new Date(y, m + 1, 0).getDate()) / 7) * 7;
     const today = todayISO();
-
-    const byDate = {};
-    const dueByDate = {};
-    for (const g of state.gigs) {
-      (byDate[g.date] ||= []).push(g);
-      if (g.deadline) (dueByDate[g.deadline] ||= []).push(g);
-    }
+    const slots = slotsByDate();
+    const gByDate = googleEventsByDate();
+    $("#legendGoogle").hidden = !state.gcal?.connected;
 
     const grid = $("#grid");
     grid.innerHTML = "";
     for (let i = 0; i < cells; i++) {
       const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
       const key = iso(d);
-      const gigs = (byDate[key] || []).sort((a, b) => (a.start || "").localeCompare(b.start || ""));
-      const dues = dueByDate[key] || [];
+      const here = (slots[key] || []).sort((a, b) => byDate(a.day, b.day));
+      const gevs = gByDate[key] || [];
       const avail = state.days[key];
 
       const btn = document.createElement("button");
@@ -92,144 +281,100 @@
       if (key === today) btn.classList.add("today");
       if (d.getDay() === 0 || d.getDay() === 6) btn.classList.add("weekend");
       if (avail) btn.classList.add(avail);
+      if (here.length > 1 && new Set(here.map((s) => s.job.id)).size > 1) btn.classList.add("clash");
 
-      const labelParts = [fmtLong(key)];
-      if (gigs.length) labelParts.push(`${gigs.length} gig${gigs.length > 1 ? "s" : ""}`);
-      if (dues.length) labelParts.push(`${dues.length} deadline${dues.length > 1 ? "s" : ""}`);
-      if (avail === "busy") labelParts.push("busy");
-      if (avail === "off") labelParts.push("day off");
-      btn.setAttribute("aria-label", labelParts.join(", "));
+      const label = [fmtLong(key)];
+      for (const s of here) label.push(`${s.job.title}, ${STATUS[s.job.status]}`);
+      if (gevs.length) label.push(`${gevs.length} Google event${gevs.length > 1 ? "s" : ""}`);
+      if (avail === "busy") label.push("busy");
+      if (avail === "off") label.push("day off");
+      btn.setAttribute("aria-label", label.join(", "));
 
-      const shown = gigs.slice(0, 3);
+      const items = [
+        ...here.map(({ job, day }) => `<span class="chip s-${job.status}" title="${esc(job.title)}, ${esc(STATUS[job.status])}">${day.call ? `<span class="t">${esc(day.call)}</span>` : ""}${DAY_SHORT[day.type] ? `<span class="tag">${DAY_SHORT[day.type]}</span>` : ""}${esc(job.title)}</span>`),
+        ...gevs.map((e) => `<span class="chip g" title="${esc(e.title)} (Google Calendar)">${e.start ? `<span class="t">${esc(e.start)}</span>` : ""}${esc(e.title)}</span>`),
+      ];
       btn.innerHTML = `
-        <span class="day-head">
-          <span class="num">${d.getDate()}</span>
-          ${dues.length ? `<span class="due-flag" title="Deadline: ${esc(dues.map((g) => g.title).join(", "))}">⚑${dues.length > 1 ? dues.length : ""}</span>` : ""}
-        </span>
-        ${shown.map((g) => `<span class="chip" style="--c:${esc(clientColor(g))}" title="${esc(g.title)} · ${esc(clientName(g))}">${g.start ? `<span class="t">${esc(g.start)}</span>` : ""}${esc(g.title)}</span>`).join("")}
-        ${gigs.length > 3 ? `<span class="more">+${gigs.length - 3} more</span>` : ""}
-      `;
+        <span class="day-head"><span class="num">${d.getDate()}</span>${btn.classList.contains("clash") ? `<span class="clash-flag" title="Two jobs on this day">!</span>` : ""}</span>
+        ${items.slice(0, 3).join("")}
+        ${items.length > 3 ? `<span class="more">+${items.length - 3} more</span>` : ""}`;
       btn.addEventListener("click", () => openDay(key));
       grid.appendChild(btn);
     }
   }
 
-  // ---------- Render: ledger ----------
+  // ---------- Render: side panels ----------
   function renderMoney() {
-    const y = view.getFullYear(), m = view.getMonth();
-    const prefix = `${y}-${pad(m + 1)}`;
-    const gigs = state.gigs.filter((g) => g.date.startsWith(prefix));
-    let total = 0, paid = 0, sent = 0, unbilled = 0, hours = 0;
-    for (const g of gigs) {
-      const v = gigValue(g);
-      total += v;
-      hours += gigHours(g);
-      if (g.invoice === "paid") paid += v;
-      else if (g.invoice === "sent") sent += v;
-      else unbilled += v;
+    const prefix = `${view.getFullYear()}-${pad(view.getMonth() + 1)}`;
+    const sum = { hold: 0, confirmed: 0, invoiced: 0, paid: 0 };
+    let workDays = 0;
+    for (const j of state.jobs) {
+      const { perDay } = jobCalc(j);
+      const bucket = isHold(j) ? "hold" : j.status;
+      for (const [date, amount] of Object.entries(perDay)) if (date.startsWith(prefix)) sum[bucket] += amount;
+      if (!isHold(j)) workDays += j.days.filter((d) => d.date.startsWith(prefix)).length;
     }
-    const monthName = view.toLocaleDateString(undefined, { month: "long" });
-    $("#moneyTitle").textContent = `Booked in ${monthName}`;
-    $("#moneyTotal").textContent = money(total);
+    $("#moneyTitle").textContent = `Booked in ${view.toLocaleDateString("en-GB", { month: "long" })}`;
+    $("#moneyTotal").textContent = money(sum.confirmed + sum.invoiced + sum.paid);
     $("#moneyRows").innerHTML = `
-      <dt><span class="dot" style="background:#5FC497"></span>Paid</dt><dd>${money(paid)}</dd>
-      <dt><span class="dot" style="background:#E8B04A"></span>Invoiced, unpaid</dt><dd>${money(sent)}</dd>
-      <dt><span class="dot" style="background:#8E99B3"></span>Not invoiced yet</dt><dd>${money(unbilled)}</dd>
-      <dt>Hours</dt><dd>${+hours.toFixed(2)} h</dd>
-      <dt>Gigs</dt><dd>${gigs.length}</dd>
-    `;
+      <dt><span class="dot" style="background:#5FC497"></span>Paid</dt><dd>${money(sum.paid)}</dd>
+      <dt><span class="dot" style="background:#7FA2EE"></span>Invoiced, unpaid</dt><dd>${money(sum.invoiced)}</dd>
+      <dt><span class="dot" style="background:#B9C2D6"></span>Confirmed, not invoiced</dt><dd>${money(sum.confirmed)}</dd>
+      <dt><span class="dot" style="background:#F2C94C"></span>On hold, not counted</dt><dd>${money(sum.hold)}</dd>
+      <dt>Working days</dt><dd>${workDays}</dd>`;
   }
 
-  function itemButton(g, sub, side, sideClass = "") {
+  function listItem(title, sub, side, sideClass, onClick) {
     const li = document.createElement("li");
     li.innerHTML = `<button type="button" class="item">
-      <span class="item-title"><span class="swatch" style="background:${esc(clientColor(g))}"></span>${esc(g.title)}</span>
+      <span class="item-title">${title}</span>
       <span class="item-sub">${sub}</span>
-      <span class="item-side ${sideClass}">${side}</span>
+      <span class="item-side ${sideClass || ""}">${side || ""}</span>
     </button>`;
-    li.querySelector("button").addEventListener("click", () => openGig(g.id));
+    li.querySelector("button").addEventListener("click", onClick);
     return li;
   }
+  const statusDot = (j) => `<span class="swatch s-${j.status}"></span>`;
 
-  function relDays(n) {
-    if (n === 0) return "Today";
-    if (n === 1) return "Tomorrow";
-    if (n === -1) return "Yesterday";
-    return n > 0 ? `In ${n} days` : `${-n} days late`;
+  function renderIssues() {
+    const list = $("#issueList");
+    list.innerHTML = "";
+    const issues = computeIssues();
+    if (!issues.length) {
+      list.innerHTML = `<li class="empty">Nothing right now. No clashes, expiring holds or late invoices.</li>`;
+      return;
+    }
+    for (const it of issues.slice(0, 8)) {
+      list.appendChild(listItem(`<span class="${it.level === "bad" ? "late" : "soon"}">${esc(it.text)}</span>`, esc(it.sub), "", "", () => openJob(it.jobIds[0])));
+    }
   }
 
-  function renderDeadlines() {
-    const list = $("#deadlineList");
+  function renderUpcoming() {
+    const list = $("#upcomingList");
     list.innerHTML = "";
     const today = todayISO();
-    const items = state.gigs
-      .filter((g) => g.deadline && g.invoice === "none" && daysBetween(today, g.deadline) >= -14 && daysBetween(today, g.deadline) <= 30)
-      .sort((a, b) => a.deadline.localeCompare(b.deadline))
-      .slice(0, 6);
-    if (!items.length) {
-      list.innerHTML = `<li class="empty">No deadlines in the next 30 days.</li>`;
+    const next = [];
+    for (const j of state.jobs) for (const d of j.days) if (d.date >= today) next.push({ j, d });
+    next.sort((a, b) => byDate(a.d, b.d));
+    if (!next.length) {
+      list.innerHTML = `<li class="empty">No jobs ahead. Add one with New job.</li>`;
       return;
     }
-    for (const g of items) {
-      const n = daysBetween(today, g.deadline);
-      list.appendChild(itemButton(g, `${esc(clientName(g))}, due ${esc(fmtDay(g.deadline))}`, relDays(n), n < 0 ? "late" : n <= 3 ? "soon" : ""));
-    }
-  }
-
-  function renderInvoices() {
-    const list = $("#invoiceList");
-    list.innerHTML = "";
-    const today = todayISO();
-    const sent = state.gigs
-      .filter((g) => g.invoice === "sent")
-      .sort((a, b) => (a.invoiceDue || "9999").localeCompare(b.invoiceDue || "9999"));
-    const unbilled = state.gigs.filter((g) => g.invoice === "none" && g.date < today && gigValue(g) > 0);
-
-    if (!sent.length && !unbilled.length) {
-      list.innerHTML = `<li class="empty">Nothing to chase. Every finished gig is invoiced and paid.</li>`;
-      return;
-    }
-    for (const g of sent) {
-      const late = g.invoiceDue && g.invoiceDue < today;
-      const sub = g.invoiceDue
-        ? (late ? `Overdue since ${esc(fmtDay(g.invoiceDue))}` : `Due ${esc(fmtDay(g.invoiceDue))}`)
-        : "Sent, no due date";
-      list.appendChild(itemButton(g, `${esc(clientName(g))}. ${sub}`, money(gigValue(g)), late ? "late" : ""));
-    }
-    for (const g of unbilled.slice(0, 5)) {
-      list.appendChild(itemButton(g, `${esc(clientName(g))}. Done ${esc(fmtDay(g.date))}, not invoiced`, money(gigValue(g)), "soon"));
-    }
-  }
-
-  function renderClients() {
-    const list = $("#clientList");
-    list.innerHTML = "";
-    if (!state.clients.length) {
-      list.innerHTML = `<li class="empty">Add your first client to color-code the calendar.</li>`;
-      return;
-    }
-    const year = String(view.getFullYear());
-    for (const c of [...state.clients].sort((a, b) => a.name.localeCompare(b.name))) {
-      const earned = state.gigs
-        .filter((g) => g.clientId === c.id && g.date.startsWith(year))
-        .reduce((s, g) => s + gigValue(g), 0);
-      const li = document.createElement("li");
-      li.innerHTML = `<button type="button" class="item">
-        <span class="item-title"><span class="swatch" style="background:${esc(c.color)}"></span>${esc(c.name)}</span>
-        <span class="item-sub">${c.rate ? `${money(+c.rate)}/h` : "No usual rate"}</span>
-        <span class="item-side" title="Booked in ${year}">${money(earned)}</span>
-      </button>`;
-      li.querySelector("button").addEventListener("click", () => openClient(c.id));
-      list.appendChild(li);
+    for (const { j, d } of next.slice(0, 6)) {
+      const n = daysBetween(today, d.date);
+      const when = n === 0 ? "Today" : n === 1 ? "Tomorrow" : fmtDay(d.date);
+      const where = [j.venue, j.city].filter(Boolean).join(", ");
+      const bits = [DAY_TYPES[d.type], d.call ? `call ${d.call}` : "", where].filter(Boolean).join(", ");
+      list.appendChild(listItem(`${statusDot(j)}${esc(j.title)}`, esc(bits), esc(when), n <= 1 ? "soon" : "", () => openJob(j.id)));
     }
   }
 
   function render() {
     renderCalendar();
     renderMoney();
-    renderDeadlines();
-    renderInvoices();
-    renderClients();
+    renderIssues();
+    renderUpcoming();
+    renderReminders();
   }
 
   // ---------- Day dialog ----------
@@ -240,19 +385,26 @@
     currentDay = key;
     $("#dayTitle").textContent = fmtLong(key);
     const avail = state.days[key] || "";
-    dayDialog.querySelectorAll('input[name="avail"]').forEach((r) => { r.checked = r.value === avail; });
-
-    const list = $("#dayGigs");
+    $$('input[name="avail"]', dayDialog).forEach((r) => { r.checked = r.value === avail; });
+    const list = $("#dayJobs");
     list.innerHTML = "";
-    const gigs = state.gigs.filter((g) => g.date === key).sort((a, b) => (a.start || "").localeCompare(b.start || ""));
-    const dues = state.gigs.filter((g) => g.deadline === key && g.date !== key);
-    if (!gigs.length && !dues.length) list.innerHTML = `<li class="empty">No gigs on this day.</li>`;
-    for (const g of gigs) {
-      const time = g.start ? `${g.start}${g.end ? `–${g.end}` : ""}, ` : "";
-      list.appendChild(itemButton(g, `${esc(time)}${esc(clientName(g))}`, money(gigValue(g))));
+    const here = (slotsByDate()[key] || []).sort((a, b) => byDate(a.day, b.day));
+    const gevs = googleEventsByDate()[key] || [];
+    if (!here.length && !gevs.length) list.innerHTML = `<li class="empty">No jobs on this day.</li>`;
+    for (const { job, day } of here) {
+      const time = day.call ? `${day.call}${day.wrap ? `–${day.wrap}` : ""}, ` : "";
+      list.appendChild(listItem(`${statusDot(job)}${esc(job.title)}`, esc(`${time}${DAY_TYPES[day.type]} day, ${STATUS[job.status]}`), money(jobCalc(job).total), "", () => { dayDialog.close(); openJob(job.id); }));
     }
-    for (const g of dues) list.appendChild(itemButton(g, `Deadline. ${esc(clientName(g))}`, "⚑", "late"));
-    list.querySelectorAll(".item").forEach((b) => b.addEventListener("click", () => dayDialog.close()));
+    for (const e of gevs) {
+      const time = e.start ? `${e.start}${e.end ? `–${e.end}` : ""}, ` : "All day, ";
+      list.appendChild(listItem(`<span class="swatch g"></span>${esc(e.title)}`, esc(`${time}from Google Calendar`), "Make it a job", "", () => {
+        dayDialog.close();
+        const job = blankJob(e.date);
+        job.title = e.title;
+        Object.assign(job.days[0], { call: e.start, wrap: e.end, gid: e.id });
+        openJob(null, null, job);
+      }));
+    }
     dayDialog.showModal();
   }
 
@@ -263,182 +415,437 @@
     save();
     renderCalendar();
   });
-  $("#dayAddGig").addEventListener("click", () => {
-    dayDialog.close();
-    openGig(null, currentDay);
-  });
+  $("#dayAddJob").addEventListener("click", () => { dayDialog.close(); openJob(null, currentDay); });
 
-  // ---------- Gig dialog ----------
-  const gigDialog = $("#gigDialog");
-  const gigForm = $("#gigForm");
-  let editingGig = null;
+  // ---------- Job card ----------
+  const jobDialog = $("#jobDialog");
+  const jobForm = $("#jobForm");
+  let draft = null;      // working copy shown in the form
+  let original = null;   // the saved job being edited, or null for a new one
 
-  function fillClientSelect(selected) {
-    const sel = $("#gigClient");
-    sel.innerHTML = `<option value="">No client</option>` +
-      [...state.clients].sort((a, b) => a.name.localeCompare(b.name))
-        .map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("") +
-      `<option value="__new">Add a new client…</option>`;
-    sel.value = selected || "";
+  const newDay = (date, prev) => ({ id: uid(), date, type: prev?.type || "show", call: prev?.call || "", wrap: prev?.wrap || "", playback: !!prev?.playback, gid: "" });
+  function blankJob(date) {
+    return { ...blankJobFields(), id: uid(), days: [newDay(date || todayISO())], kit: state.kitTemplate.map((name) => ({ name, out: false, back: false })) };
   }
 
-  function updateGigValue() {
-    const g = Object.fromEntries(new FormData(gigForm));
-    const h = gigHours(g);
-    const v = gigValue(g);
-    $("#gigValue").innerHTML = g.rateType === "flat"
-      ? `Worth <span>${money(v)}</span>`
-      : `Worth <span>${money(v)}</span> <span style="font-size:14px;color:var(--muted);font-family:var(--body)">(${+h.toFixed(2)} h × ${money(+g.rate || 0)})</span>`;
+  function renderDayRows() {
+    const box = $("#dayRows");
+    box.innerHTML = draft.days.map((d, i) => `
+      <div class="day-row" data-i="${i}">
+        <label>Date<input type="date" data-k="date" value="${esc(d.date)}" required /></label>
+        <label>Type<select data-k="type">${Object.entries(DAY_TYPES).map(([v, l]) => `<option value="${v}"${d.type === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label>Call<input type="time" data-k="call" value="${esc(d.call)}" /></label>
+        <label>Wrap<input type="time" data-k="wrap" value="${esc(d.wrap)}" /></label>
+        <label class="check pb"><input type="checkbox" data-k="playback"${d.playback ? " checked" : ""} /> Playback</label>
+        <button type="button" class="icon-btn small" data-remove aria-label="Remove ${esc(d.date)}"${draft.days.length < 2 ? " disabled" : ""}>×</button>
+        <span class="day-note" data-note></span>
+      </div>`).join("");
+    renderDayNotes();
   }
 
-  function openGig(id, date) {
-    editingGig = id ? state.gigs.find((g) => g.id === id) : null;
-    gigForm.reset();
-    fillClientSelect(editingGig?.clientId);
-    $("#gigDialogTitle").textContent = editingGig ? "Edit gig" : "New gig";
-    $("#deleteGig").hidden = !editingGig;
-    const g = editingGig || { date: date || todayISO(), rateType: "hourly", invoice: "none" };
-    for (const [k, v] of Object.entries(g)) {
-      const el = gigForm.elements[k];
-      if (el && k !== "clientId") el.value = v ?? "";
+  function renderDayNotes() {
+    const r = state.rates;
+    $$(".day-row", $("#dayRows")).forEach((row) => {
+      const d = draft.days[+row.dataset.i];
+      const h = dayHours(d);
+      const note = $("[data-note]", row);
+      note.className = "day-note";
+      if (h == null) note.textContent = "";
+      else if (h > num(r.maxHours)) { note.textContent = `${+h.toFixed(2)} hr. Over your ${num(r.maxHours)} hr maximum.`; note.classList.add("late"); }
+      else if (h > num(r.baseHours)) { note.textContent = `${+h.toFixed(2)} hr. Long day, adds ${money(r.extFee)}.`; note.classList.add("soon"); }
+      else note.textContent = `${+h.toFixed(2)} hr`;
+    });
+  }
+
+  function renderFee() {
+    const { lines, total } = jobCalc(draft);
+    $("#feeLines").innerHTML = lines.map((l) => `<dt>${esc(l.label)}</dt><dd>${money(l.amount)}</dd>`).join("") +
+      `<dt class="total">Total</dt><dd class="total">${money(total)}</dd>`;
+  }
+
+  function renderContacts() {
+    $("#contactRows").innerHTML = draft.contacts.map((c, i) => `
+      <div class="contact-row" data-i="${i}">
+        <span class="role">${esc(c.role)}</span>
+        <input data-k="name" placeholder="Name" value="${esc(c.name)}" aria-label="${esc(c.role)} name" />
+        <input data-k="phone" type="tel" placeholder="Phone" value="${esc(c.phone)}" aria-label="${esc(c.role)} phone" />
+        <a class="btn ghost call" data-call href="${c.phone ? `tel:${esc(c.phone.replace(/[^\d+]/g, ""))}` : "#"}"${c.phone ? "" : " hidden"}>Call</a>
+      </div>`).join("");
+  }
+
+  function renderKit() {
+    $("#kitRows").innerHTML = draft.kit.length ? `
+      <div class="kit-row head"><span></span><span>Packed</span><span>Back</span><span></span></div>` +
+      draft.kit.map((k, i) => `
+      <div class="kit-row" data-i="${i}">
+        <span>${esc(k.name)}</span>
+        <input type="checkbox" data-k="out"${k.out ? " checked" : ""} aria-label="${esc(k.name)} packed" />
+        <input type="checkbox" data-k="back"${k.back ? " checked" : ""} aria-label="${esc(k.name)} back" />
+        <button type="button" class="icon-btn small" data-remove aria-label="Remove ${esc(k.name)}">×</button>
+      </div>`).join("") : `<p class="empty">No items. Add what you're taking to this job.</p>`;
+  }
+
+  function renderToggles() {
+    $$("[data-show]", jobForm).forEach((el) => {
+      const want = el.dataset.show;
+      el.hidden = want === "hold" ? !isHold(draft)
+        : want === "invoice" ? !(draft.status === "invoiced" || draft.status === "confirmed")
+        : want === "custom" ? draft.package !== "custom" : false;
+    });
+    jobForm.elements.transport.placeholder = draft.package === "oversea" ? `${num(state.rates.transport)} (standard)` : "0";
+  }
+
+  function openJob(id, date, preset) {
+    original = id ? state.jobs.find((j) => j.id === id) : null;
+    if (id && !original) return;
+    draft = structuredClone(original || preset || blankJob(date));
+    $("#jobDialogTitle").textContent = original ? "Job card" : "New job";
+    $("#deleteJob").hidden = !original;
+    $("#icsJob").hidden = !original;
+    for (const k of ["title", "client", "venue", "city", "status", "holdUntil", "invoiceDue", "package", "customRate", "transport", "travel", "tech", "notes"]) {
+      jobForm.elements[k].value = draft[k] ?? "";
     }
-    updateGigValue();
-    gigDialog.showModal();
-    gigForm.elements.title.focus();
+    $("#clientOptions").innerHTML = [...new Set(state.jobs.map((j) => j.client).filter(Boolean))].sort().map((c) => `<option value="${esc(c)}"></option>`).join("");
+    $$("details", jobForm).forEach((d) => { d.open = false; });
+    renderDayRows(); renderFee(); renderContacts(); renderKit(); renderToggles();
+
+    const issues = original ? computeIssues().filter((i) => i.jobIds.includes(original.id)) : [];
+    const box = $("#jobIssues");
+    box.hidden = !issues.length;
+    box.innerHTML = issues.map((i) => `<li class="${i.level}"><b>${esc(i.text)}.</b> ${esc(i.sub)}</li>`).join("");
+
+    const sync = $("#jobSync");
+    sync.hidden = !state.gcal?.connected;
+    if (state.gcal?.connected) {
+      sync.textContent = !original ? "Saving adds this job to Google Calendar."
+        : original.gDirty ? "Changes are waiting to sync to Google Calendar."
+        : original.days.some((d) => d.gid) ? "In sync with Google Calendar." : "Not in Google Calendar yet.";
+    }
+    jobDialog.showModal();
+    if (!original) jobForm.elements.title.focus();
   }
 
-  gigForm.addEventListener("input", updateGigValue);
-  gigForm.elements.clientId.addEventListener("change", (e) => {
-    if (e.target.value === "__new") {
-      const name = prompt("New client name");
-      if (name && name.trim()) {
-        const c = { id: uid(), name: name.trim(), rate: "", color: nextColor() };
-        state.clients.push(c);
-        save();
-        fillClientSelect(c.id);
-        renderClients();
-      } else {
-        e.target.value = "";
-      }
+  // Keep the draft in step with the form
+  jobForm.addEventListener("input", (e) => {
+    const t = e.target;
+    const row = t.closest("[data-i]");
+    const val = t.type === "checkbox" ? t.checked : t.value;
+    if (row && t.dataset.k) {
+      const i = +row.dataset.i;
+      if (row.classList.contains("day-row")) { draft.days[i][t.dataset.k] = val; renderDayNotes(); renderFee(); }
+      else if (row.classList.contains("contact-row")) {
+        draft.contacts[i][t.dataset.k] = val;
+        if (t.dataset.k === "phone") {
+          const a = $("[data-call]", row);
+          a.hidden = !val;
+          a.href = val ? `tel:${val.replace(/[^\d+]/g, "")}` : "#";
+        }
+      } else if (row.classList.contains("kit-row")) draft.kit[i][t.dataset.k] = val;
       return;
     }
-    // Prefill rate from the client's usual rate when empty
-    const c = clientById(e.target.value);
-    if (c?.rate && !gigForm.elements.rate.value && gigForm.elements.rateType.value === "hourly") {
-      gigForm.elements.rate.value = c.rate;
-      updateGigValue();
+    if (t.name && t.name in draft) {
+      draft[t.name] = val;
+      if (["status", "package"].includes(t.name)) renderToggles();
+      if (["package", "customRate", "transport"].includes(t.name)) renderFee();
     }
   });
 
-  gigForm.addEventListener("submit", (e) => {
+  jobForm.addEventListener("click", (e) => {
+    const rm = e.target.closest("[data-remove]");
+    if (!rm) return;
+    const row = rm.closest("[data-i]");
+    const i = +row.dataset.i;
+    if (row.classList.contains("day-row")) { draft.days.splice(i, 1); renderDayRows(); renderFee(); }
+    else { draft.kit.splice(i, 1); renderKit(); }
+  });
+
+  $("#addDay").addEventListener("click", () => {
+    const last = [...draft.days].sort(byDate).at(-1);
+    draft.days.push(newDay(last ? addDays(last.date, 1) : todayISO(), last));
+    renderDayRows(); renderFee();
+  });
+
+  function addKitItem() {
+    const input = $("#kitNew");
+    const name = input.value.trim();
+    if (!name) return;
+    draft.kit.push({ name, out: false, back: false });
+    input.value = "";
+    renderKit();
+  }
+  $("#kitAdd").addEventListener("click", addKitItem);
+  $("#kitNew").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addKitItem(); } });
+
+  jobForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    const data = Object.fromEntries(new FormData(gigForm));
-    if (data.clientId === "__new") data.clientId = "";
-    data.title = data.title.trim();
-    if (data.invoice === "sent" && !data.invoiceDue) {
-      const d = parseISO(data.date);
-      d.setDate(d.getDate() + 30);
-      data.invoiceDue = iso(d);
+    draft.title = draft.title.trim();
+    if (!draft.title) { jobForm.elements.title.focus(); toast("Give the job a name", "It needs a name before it can be saved."); return; }
+    if (draft.days.some((d) => !d.date)) { toast("A day has no date", "Pick a date for every day, or remove the empty one."); return; }
+    const dates = draft.days.map((d) => d.date);
+    if (new Set(dates).size !== dates.length) { toast("The same date is listed twice", "Each day of a job needs its own date."); return; }
+    draft.days.sort(byDate);
+    if (draft.status === "invoiced" && !draft.invoiceDue) draft.invoiceDue = addDays(todayISO(), 30);
+
+    // Tell the Google sync about days that were removed
+    if (original && state.gcal) {
+      const kept = new Set(draft.days.map((d) => d.gid).filter(Boolean));
+      for (const d of original.days) if (d.gid && !kept.has(d.gid)) (state.gcal.deleted ||= []).push(d.gid);
     }
-    if (editingGig) Object.assign(editingGig, data);
-    else state.gigs.push({ id: uid(), ...data });
+    for (const d of draft.days) if (d.gid && state.gcal?.events) delete state.gcal.events[d.gid];
+
+    let job;
+    if (original) { draft.gDirty = original.gDirty; Object.assign(original, draft); job = original; }
+    else { job = draft; state.jobs.push(job); }
+    markDirty(job);
     save();
-    gigDialog.close();
-    view = parseISO(data.date); view.setDate(1);
+    jobDialog.close();
+    view = parseISO(job.days[0].date); view.setDate(1);
     render();
+    syncSoon();
+    const clash = computeIssues().find((i) => i.level === "bad" && i.jobIds.includes(job.id) && /Two jobs|Playback/.test(i.text));
+    if (clash) toast(clash.text, clash.sub, job.id);
   });
 
-  $("#deleteGig").addEventListener("click", () => {
-    if (!editingGig || !confirm(`Delete "${editingGig.title}"?`)) return;
-    state.gigs = state.gigs.filter((g) => g !== editingGig);
+  $("#deleteJob").addEventListener("click", () => {
+    if (!original || !confirm(`Delete "${original.title}" and all its days?`)) return;
+    if (state.gcal) for (const d of original.days) if (d.gid) (state.gcal.deleted ||= []).push(d.gid);
+    state.jobs = state.jobs.filter((j) => j !== original);
     save();
-    gigDialog.close();
+    jobDialog.close();
     render();
+    syncSoon();
   });
 
-  // ---------- Client dialog ----------
-  const clientDialog = $("#clientDialog");
-  const clientForm = $("#clientForm");
-  let editingClient = null;
-  const PALETTE = ["#3E6FD8", "#2F7D5B", "#C98A12", "#8A4FC7", "#D0527A", "#1E8A9A", "#B4382E", "#5B6B2E"];
-  const nextColor = () => PALETTE[state.clients.length % PALETTE.length];
-
-  function openClient(id) {
-    editingClient = id ? clientById(id) : null;
-    clientForm.reset();
-    $("#clientDialogTitle").textContent = editingClient ? "Edit client" : "New client";
-    $("#deleteClient").hidden = !editingClient;
-    clientForm.elements.name.value = editingClient?.name || "";
-    clientForm.elements.rate.value = editingClient?.rate || "";
-    clientForm.elements.color.value = editingClient?.color || nextColor();
-    clientDialog.showModal();
+  // ---------- Calendar file (.ics) with alarms, for the phone's own calendar ----------
+  function jobIcs(job) {
+    const stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, "");
+    const fold = (s) => String(s).replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/([,;])/g, "\\$1");
+    const local = (date, time) => `${date.replace(/-/g, "")}T${time.replace(":", "")}00`;
+    const lead = Math.round(num(state.remind.callLead, 2) * 60);
+    const { total } = jobCalc(job);
+    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Show Calendar//EN"];
+    for (const d of job.days) {
+      const title = `${isHold(job) ? STATUS[job.status].toUpperCase() + ": " : ""}${job.title}${DAY_SHORT[d.type] ? ` (${DAY_SHORT[d.type]})` : ""}`;
+      lines.push("BEGIN:VEVENT", `UID:${job.id}-${d.id}@show-calendar`, `DTSTAMP:${stamp}`, `SUMMARY:${fold(title)}`);
+      if (d.call) {
+        const h = dayHours(d) ?? num(state.rates.baseHours, 12);
+        const end = new Date(new Date(`${d.date}T${d.call}:00`).getTime() + h * 3600000);
+        lines.push(`DTSTART:${local(d.date, d.call)}`, `DTEND:${local(iso(end), `${pad(end.getHours())}:${pad(end.getMinutes())}`)}`);
+      } else {
+        lines.push(`DTSTART;VALUE=DATE:${d.date.replace(/-/g, "")}`, `DTEND;VALUE=DATE:${addDays(d.date, 1).replace(/-/g, "")}`);
+      }
+      const where = [job.venue, job.city].filter(Boolean).join(", ");
+      if (where) lines.push(`LOCATION:${fold(where)}`);
+      lines.push(`DESCRIPTION:${fold([job.client && `Client: ${job.client}`, `Status: ${STATUS[job.status]}`, `Fee: ${money(total)}`, job.notes].filter(Boolean).join("\n"))}`);
+      if (lead > 0) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${fold(title)}`, `TRIGGER:-PT${lead}M`, "END:VALARM");
+      lines.push("END:VEVENT");
+    }
+    lines.push("END:VCALENDAR");
+    return lines.join("\r\n");
   }
 
-  clientForm.addEventListener("submit", (e) => {
+  function download(name, text, type) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  $("#icsJob").addEventListener("click", () => {
+    if (original) download(`${original.title.replace(/[^\w\- ]+/g, "").trim() || "job"}.ics`, jobIcs(original), "text/calendar");
+  });
+
+  // ---------- Reminders ----------
+  function buildReminders() {
+    const R = state.remind;
+    const out = [];
+    const at = (date, time) => new Date(`${date}T${time || "09:00"}:00`).getTime();
+    for (const j of state.jobs) {
+      const days = [...j.days].sort(byDate);
+      const where = [j.venue, j.city].filter(Boolean).join(", ");
+      days.forEach((d, i) => {
+        if (d.call && num(R.callLead) > 0) {
+          out.push({ id: `call:${j.id}:${d.date}:${d.call}`, t: at(d.date, d.call) - num(R.callLead) * 3600000, until: at(d.date, d.call) + 3600000, jobId: j.id,
+            title: `${j.title}: call at ${d.call}`, body: `${DAY_TYPES[d.type]} day${where ? ` at ${where}` : ""}.` });
+        }
+        if (i === 0 && R.eve) {
+          out.push({ id: `eve:${j.id}:${d.date}`, t: at(addDays(d.date, -1), R.eveTime || "18:00"), until: at(d.date, "00:00"), jobId: j.id,
+            title: `Tomorrow: ${j.title}`,
+            body: `${d.call ? `Call ${d.call}` : "No call time set"}${where ? `, ${where}` : ""}.${days.some((x) => x.playback) ? " Pack the playback kit." : ""}` });
+        }
+      });
+      if (R.holds && isHold(j) && j.holdUntil) {
+        out.push({ id: `hold:${j.id}:${j.holdUntil}`, t: at(j.holdUntil, "09:00"), jobId: j.id, title: `Hold ends today: ${j.title}`, body: "Confirm it or release the dates." });
+      }
+      if (R.invoices) {
+        const total = money(jobCalc(j).total);
+        if (j.status === "invoiced" && j.invoiceDue) {
+          out.push({ id: `due:${j.id}:${j.invoiceDue}`, t: at(j.invoiceDue, "09:00"), jobId: j.id, title: `Invoice due today: ${j.title}`, body: `${total}${j.client ? ` from ${j.client}` : ""}.` });
+          out.push({ id: `late:${j.id}:${j.invoiceDue}`, t: at(addDays(j.invoiceDue, 1), "09:00"), jobId: j.id, title: `Invoice overdue: ${j.title}`, body: `${total}${j.client ? ` from ${j.client}` : ""} was due yesterday.` });
+        }
+        if (j.status === "confirmed" && days.length) {
+          const last = days.at(-1).date;
+          out.push({ id: `bill:${j.id}:${last}`, t: at(addDays(last, 1), "10:00"), jobId: j.id, title: `Send the invoice: ${j.title}`, body: `${total} for ${days.length} day${days.length > 1 ? "s" : ""}.` });
+        }
+      }
+    }
+    return out.sort((a, b) => a.t - b.t);
+  }
+
+  function toast(title, body, jobId) {
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.innerHTML = `<button type="button" class="toast-body"><b>${esc(title)}</b><span>${esc(body || "")}</span></button><button type="button" class="icon-btn small" aria-label="Dismiss">×</button>`;
+    $(".toast-body", el).addEventListener("click", () => { el.remove(); if (jobId) openJob(jobId); });
+    $(".icon-btn", el).addEventListener("click", () => el.remove());
+    $("#toasts").appendChild(el);
+    if (!jobId) setTimeout(() => el.remove(), 7000);
+  }
+
+  async function notify(r) {
+    toast(r.title, r.body, r.jobId);
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const opts = { body: r.body, tag: r.id, icon: "icon.svg", data: { jobId: r.jobId } };
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      if (reg) await reg.showNotification(r.title, opts);
+      else new Notification(r.title, opts);
+    } catch { /* the in-app message is already showing */ }
+  }
+
+  const CATCH_UP = 36 * 3600000;
+  function checkReminders() {
+    const now = Date.now();
+    let changed = false;
+    for (const r of buildReminders()) {
+      if (r.t > now) break;
+      if (now - r.t > CATCH_UP || now > (r.until ?? Infinity) || state.fired[r.id]) continue; // too late to be useful
+      state.fired[r.id] = now;
+      changed = true;
+      notify(r);
+    }
+    for (const [id, t] of Object.entries(state.fired)) if (now - t > 90 * 86400000) { delete state.fired[id]; changed = true; }
+    if (changed) save();
+  }
+
+  function renderReminders() {
+    const supported = "Notification" in window;
+    const perm = supported ? Notification.permission : "unsupported";
+    const status = $("#remindStatus");
+    const btn = $("#notifyBtn");
+    btn.hidden = perm !== "default";
+    status.className = "panel-status" + (perm === "granted" ? " ok" : "");
+    status.textContent = perm === "granted" ? "Notifications are on while this app is open or installed."
+      : perm === "denied" ? "Notifications are blocked in your browser settings. Reminders still appear inside the app."
+      : perm === "default" ? "Reminders appear inside the app. Turn on notifications to see them when the app is in the background."
+      : "This browser can't show notifications. Reminders appear inside the app.";
+    const list = $("#remindList");
+    const now = Date.now();
+    const next = buildReminders().filter((r) => r.t > now).slice(0, 4);
+    list.innerHTML = "";
+    if (!next.length) { list.innerHTML = `<li class="empty">No reminders scheduled.</li>`; return; }
+    for (const r of next) {
+      const d = new Date(r.t);
+      const when = `${fmtDay(iso(d))}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      list.appendChild(listItem(esc(r.title), esc(when), "", "", () => openJob(r.jobId)));
+    }
+  }
+
+  $("#notifyBtn").addEventListener("click", async () => {
+    const result = await Notification.requestPermission();
+    renderReminders();
+    if (result === "granted") notify({ id: "test", title: "Notifications are on", body: "You'll be reminded about calls, holds and invoices." });
+  });
+
+  // ---------- Rates and reminders dialog ----------
+  const settingsDialog = $("#settingsDialog");
+  const settingsForm = $("#settingsForm");
+  const RATE_FIELDS = {
+    "r.small": ["packages", "small"], "r.big": ["packages", "big"], "r.oversea": ["packages", "oversea"],
+    "r.transport": ["transport"], "r.playback": ["playback"], "r.pct": ["pct"], "r.pctOnExt": ["pctOnExt"], "r.pctOnPlayback": ["pctOnPlayback"],
+    "r.baseHours": ["baseHours"], "r.maxHours": ["maxHours"], "r.extFee": ["extFee"],
+    "r.travelPct": ["dayPct", "travel"], "r.darkPct": ["dayPct", "dark"], "r.turnaround": ["turnaround"],
+  };
+
+  $("#settingsBtn").addEventListener("click", () => {
+    for (const [name, path] of Object.entries(RATE_FIELDS)) {
+      const el = settingsForm.elements[name];
+      const v = path.reduce((o, k) => o[k], state.rates);
+      if (el.type === "checkbox") el.checked = !!v; else el.value = v;
+    }
+    for (const k of ["callLead", "eveTime"]) settingsForm.elements[`m.${k}`].value = state.remind[k];
+    for (const k of ["eve", "holds", "invoices"]) settingsForm.elements[`m.${k}`].checked = !!state.remind[k];
+    settingsForm.elements.kit.value = state.kitTemplate.join("\n");
+    settingsDialog.showModal();
+  });
+
+  settingsForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    const data = Object.fromEntries(new FormData(clientForm));
-    data.name = data.name.trim();
-    if (editingClient) Object.assign(editingClient, data);
-    else state.clients.push({ id: uid(), ...data });
+    for (const [name, path] of Object.entries(RATE_FIELDS)) {
+      const el = settingsForm.elements[name];
+      const target = path.slice(0, -1).reduce((o, k) => o[k], state.rates);
+      target[path.at(-1)] = el.type === "checkbox" ? el.checked : num(el.value);
+    }
+    state.remind.callLead = num(settingsForm.elements["m.callLead"].value);
+    state.remind.eveTime = settingsForm.elements["m.eveTime"].value || "18:00";
+    for (const k of ["eve", "holds", "invoices"]) state.remind[k] = settingsForm.elements[`m.${k}`].checked;
+    state.kitTemplate = settingsForm.elements.kit.value.split("\n").map((s) => s.trim()).filter(Boolean);
+    state.jobs.forEach(markDirty); // fees and alert times in Google Calendar may have changed
     save();
-    clientDialog.close();
+    settingsDialog.close();
     render();
+    syncSoon();
   });
-
-  $("#deleteClient").addEventListener("click", () => {
-    if (!editingClient) return;
-    const n = state.gigs.filter((g) => g.clientId === editingClient.id).length;
-    if (!confirm(`Delete ${editingClient.name}?${n ? ` Their ${n} gig${n > 1 ? "s" : ""} will stay, with no client.` : ""}`)) return;
-    state.gigs.forEach((g) => { if (g.clientId === editingClient.id) g.clientId = ""; });
-    state.clients = state.clients.filter((c) => c !== editingClient);
-    save();
-    clientDialog.close();
-    render();
-  });
-
-  // ---------- Shared dialog close ----------
-  document.querySelectorAll("[data-close]").forEach((b) =>
-    b.addEventListener("click", () => b.closest("dialog").close()));
 
   // ---------- Navigation ----------
+  $$("[data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
   const shiftMonth = (n) => { view = new Date(view.getFullYear(), view.getMonth() + n, 1); render(); };
   $("#prevMonth").addEventListener("click", () => shiftMonth(-1));
   $("#nextMonth").addEventListener("click", () => shiftMonth(1));
   $("#todayBtn").addEventListener("click", () => { view = new Date(); view.setDate(1); render(); });
-  $("#newGigBtn").addEventListener("click", () => openGig(null));
-  $("#newClientBtn").addEventListener("click", () => openClient(null));
+  $("#newJobBtn").addEventListener("click", () => openJob(null));
   document.addEventListener("keydown", (e) => {
-    if (document.querySelector("dialog[open]") || e.target.matches("input, textarea, select")) return;
+    if ($("dialog[open]") || e.target.matches("input, textarea, select") || e.metaKey || e.ctrlKey) return;
     if (e.key === "ArrowLeft") shiftMonth(-1);
     if (e.key === "ArrowRight") shiftMonth(1);
-    if (e.key === "n") openGig(null);
+    if (e.key === "n") openJob(null);
   });
 
   // ---------- Backup ----------
-  $("#exportBtn").addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `freelance-calendar-${todayISO()}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  });
+  $("#exportBtn").addEventListener("click", () => download(`show-calendar-${todayISO()}.json`, JSON.stringify(state, null, 2), "application/json"));
   $("#importInput").addEventListener("change", async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     try {
       const data = JSON.parse(await file.text());
-      if (!Array.isArray(data.gigs) || !Array.isArray(data.clients)) throw new Error("bad shape");
+      if (!Array.isArray(data.jobs)) throw new Error("not a backup");
       if (!confirm("Replace everything in this calendar with the backup?")) return;
-      state = { ...defaultState(), ...data };
+      state = normalise(data);
       save();
       render();
     } catch {
-      alert("That file isn't a Freelance Calendar backup. Choose a .json file made with Export backup.");
+      alert("That file isn't a Show Calendar backup. Choose a .json file made with Export backup.");
     } finally {
       e.target.value = "";
     }
   });
 
+  // ---------- Start ----------
+  window.FC = {
+    get state() { return state; },
+    save, render, uid, iso, parseISO, pad, addDays, money, num, jobCalc, dayHours, isHold, toast,
+    STATUS, DAY_TYPES, DAY_SHORT, PACKAGES,
+  };
+
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+    navigator.serviceWorker.addEventListener("message", (e) => { if (e.data?.openJob) openJob(e.data.openJob); });
+  }
+
   render();
+  checkReminders();
+  setInterval(() => { checkReminders(); renderReminders(); }, 30000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { checkReminders(); render(); } });
+  const linked = location.hash.match(/^#job=(.+)$/);
+  if (linked) openJob(linked[1]);
 })();

@@ -1,18 +1,72 @@
-# Freelance Calendar
+# Show Calendar
 
-A one-page calendar for freelance work: gigs, hours, earnings, deadlines, invoices and availability.
+A calendar for freelance live-event work: holds and confirmed jobs, day rates in Thai baht, warnings about clashes, and reminders. It runs entirely in your browser and works offline. Syncing with Google Calendar is optional.
 
-Open `index.html` in a browser. No build step or server needed. Data is saved in your browser's local storage, so use **Export backup** now and then (and **Import backup** to move to another browser or device).
+## Opening it
 
-## What it does
+It needs a web address (not a file opened by double-click) for notifications, offline use and Google sign-in.
 
-- **Month calendar.** Gigs are color-coded by client, deadlines show a ⚑ flag, busy days get an amber edge and days off are striped.
-- **Gigs.** Client, date, start and end time, hourly or flat rate, hours worked (worked out from start and end if left empty), deadline, invoice status and invoice due date. Sent invoices with no due date default to net 30.
-- **Ledger sidebar.** What's booked this month (paid, invoiced and not yet invoiced), hours, deadlines in the next 30 days, overdue or unbilled invoices, and the year's total per client.
-- **Availability.** Click any day to mark it available, busy or off.
+- **On your computer:** run `python3 -m http.server 8000` in this folder, then open <http://localhost:8000>.
+- **On your phone:** host it for free on GitHub Pages (repo Settings → Pages → deploy from branch) or Netlify, open the address, then use **Add to Home Screen** to install it like an app.
 
-Keyboard: `←`/`→` change month, `n` adds a new gig.
+Data is saved in the browser you use. Use **Export backup** now and then, and **Import backup** to move to another device.
 
-## Hosting
+## Jobs
 
-It's static, so GitHub Pages (Settings → Pages → deploy from branch) or Netlify works as is.
+Each job has a status, a system size and one or more days.
+
+| Status | On the calendar |
+|---|---|
+| 1st hold (pencil) | Yellow, dashed |
+| 2nd hold | Orange |
+| Confirmed | Solid green |
+| Invoiced | Blue |
+| Paid | Grey |
+
+Each day is a show, load-in / rehearsal, travel or dark day, with optional call and wrap times and a tick for the playback system. The job card also holds site contacts (with a Call button), travel and hotel details, tech spec, a packing list with packed and back ticks, and notes.
+
+## Rates
+
+Set under **Rates and reminders**. The defaults:
+
+| Item | Default |
+|---|---|
+| Small system | ฿5,000 per day + 3% |
+| Big system | ฿8,000 per day + 3% |
+| Overseas | ฿10,000 per day + 3%, plus ฿2,000 transport once per job |
+| Standard day | 12 hours |
+| Long day (over 12, up to 14 hours) | + ฿2,000 |
+| Longest day | 14 hours (longer days get a warning) |
+| Playback system (Mac Studio) | ฿3,500 per day |
+| Travel and dark days | 50% of the day rate |
+
+The 3% is added to the day rate only. Two ticks in settings add it to the long-day fee and the playback system as well.
+
+## Warnings
+
+The **Needs attention** panel lists two jobs on one date, the playback system on two jobs at once, less than 10 hours' rest between a wrap and the next call, days over the maximum, holds about to end, overdue invoices and finished jobs not yet invoiced.
+
+## Reminders
+
+- The evening before a job starts (18:00 by default).
+- Two hours before each call time.
+- When a hold ends.
+- The day after a job finishes (send the invoice), when an invoice is due and the day after.
+
+Reminders show inside the app, and as system notifications once you click **Turn on notifications**. A web app can only notify you while it is open or installed and running. For alerts that always arrive, either:
+
+- connect Google Calendar (below), which puts an alert on every job day, or
+- use **Add to phone calendar** on a job card, which downloads a calendar file with alarms.
+
+## Google Calendar sync (optional)
+
+Click **Connect Google Calendar** and follow the steps in the dialog to create a free OAuth client ID in Google Cloud Console.
+
+- Every job day becomes a Google Calendar event with venue, details and an alert before the call. Holds are titled "1ST HOLD: …".
+- Changes sync every 30 seconds while the app is open.
+- Moving a job day in Google Calendar moves it here. Other edits made in Google are overwritten by the app.
+- Deleting a job's event in Google does not delete the job; the event is put back. Delete jobs in the app.
+- Your other Google events show as grey blocks, and you can turn one into a job from the day view.
+- Google sign-in lasts an hour. After that, the first click on the page renews it.
+
+Keyboard: `←` / `→` change month, `n` starts a new job.
