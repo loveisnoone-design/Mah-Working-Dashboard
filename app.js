@@ -425,6 +425,7 @@
       card.innerHTML = `<p class="brief-empty">Your calendar is clear. Add a job or a hold and your brief for it shows here.</p>
         <div class="brief-actions"><button type="button" class="btn primary" data-brief="new">New job</button></div>`;
       card.querySelector("[data-brief]").addEventListener("click", () => openJob(null, today));
+      nextCall = null; renderCountdown();
       return;
     }
     const { j, d } = next[0];
@@ -455,16 +456,111 @@
     if (contact) lines.push(["phone", `<b>${esc(contact.role)}:</b> ${esc(contact.name || contact.phone)}${contact.name && contact.phone ? `, ${esc(contact.phone)}` : ""}.`]);
     if (todays.length > 1 || next.filter((x) => x.d.date === d.date).length > 1) lines.push(["alert", `<b>More than one job</b> is on this day. Check the list below.`]);
     const call = contact && contact.phone ? `<a class="btn dark" href="tel:${esc(contact.phone.replace(/[^+\d]/g, ""))}">Call ${esc(contact.name || contact.role)}</a>` : "";
+    // The job as a pass: what it is on top, the numbers you check on the day below the tear line.
+    const jobDays = [...j.days].sort(byDate);
+    const span = jobDays.length > 1 ? `${jobDays.length} days, ${fmtDay(jobDays[0].date)} to ${fmtDay(jobDays.at(-1).date)}` : fmtLong(d.date);
+    const notes = lines.filter(([i]) => i === "alert").map(([, t]) => `<li>${briefIcon("alert")}<span>${t}</span></li>`).join("");
+    const third = kit.length ? ["Kit packed", `${kit.length - unpacked.length} of ${kit.length}`] : h != null ? ["Hours", hrs(h)] : ["Day", DAY_TYPES[d.type].split(" ")[0]];
     card.innerHTML = `
-      <div class="brief-head"><span class="brief-title">${esc(j.title)}, ${esc(when)}</span><span class="brief-status s-${j.status}">${esc(STATUS[j.status] || j.status)}</span></div>
-      <ul class="brief-lines">${lines.map(([i, t]) => `<li>${briefIcon(i)}<span>${t}</span></li>`).join("")}</ul>
-      <div class="brief-actions"><button type="button" class="btn primary" data-brief="open">Open job card</button>${call}</div>`;
+      <div class="pass-top">
+        <div class="brief-head"><span class="brief-status s-${j.status}">${esc(STATUS[j.status] || j.status)}</span><span class="pass-when">${esc(n === 0 ? "Today" : n === 1 ? "Tomorrow" : fmtDay(d.date))}, ${esc(DAY_TYPES[d.type].toLowerCase())}</span></div>
+        <h3 class="pass-title">${esc(j.title)}</h3>
+        <p class="pass-sub">${esc([j.client, where].filter(Boolean).join(", ") || span)}</p>
+        ${notes ? `<ul class="brief-lines">${notes}</ul>` : ""}
+      </div>
+      <div class="pass-bottom">
+        <div class="pass-cols">
+          <div><small>Call</small><b>${esc(d.call || "Not set")}</b></div>
+          <div><small>Wrap</small><b>${esc(d.wrap || "Not set")}</b></div>
+          <div><small>${third[0]}</small><b>${esc(third[1])}</b></div>
+        </div>
+        <div class="pass-foot"><b class="pass-fee">${money(jobCalc(j).total)}</b><div class="brief-actions">${call}<button type="button" class="btn primary" data-brief="open">Open job card</button></div></div>
+      </div>`;
+    nextCall = { call: d.call ? new Date(`${d.date}T${d.call}:00`) : null, end: endOf(d), date: d.date, where: j.venue || j.city || "" };
+    renderCountdown();
     card.querySelector("[data-brief]").addEventListener("click", () => openJob(j.id));
   }
+
+  // Countdown to the next call, or to wrap once the job has started.
+  let nextCall = null;
+  function renderCountdown() {
+    const box = $("#countdown");
+    const now = Date.now();
+    let target = null, label = "";
+    if (nextCall && nextCall.call) {
+      const at = nextCall.where ? ` at ${esc(nextCall.where)}` : "";
+      if (nextCall.call.getTime() > now) { target = nextCall.call.getTime(); label = `until your next call<span>${esc(fmtLong(nextCall.date))}, ${pad(nextCall.call.getHours())}:${pad(nextCall.call.getMinutes())}${at}</span>`; }
+      else if (nextCall.end && nextCall.end > now) { target = nextCall.end; label = `until wrap<span>You are on the job${at}</span>`; }
+    }
+    box.hidden = target == null;
+    $("#brief").classList.toggle("counting", target != null);
+    if (target == null) { box.innerHTML = ""; return; }
+    const mins = Math.max(0, Math.ceil((target - now) / 60000));
+    const big = mins >= 100 * 60;
+    const a = big ? Math.floor(mins / 1440) : Math.floor(mins / 60), b = big ? Math.floor((mins % 1440) / 60) : mins % 60;
+    const digits = (v) => pad(v).split("").map((c) => `<b>${c}</b>`).join("");
+    const days = Math.round(mins / 1440);
+    box.innerHTML = big
+      ? `<div class="flip" role="timer" aria-label="${days} days">${digits(days)}</div><p class="count-cap">days ${label}</p>`
+      : `<div class="flip" role="timer" aria-label="${a} hours ${b} minutes">${digits(a)}<i>:</i>${digits(b)}</div><p class="count-cap">hours ${label}</p>`;
+  }
+
+  // Agenda: two weeks of dates, then the days that have work, each row with its fee.
+  const VIEW_KEY = "show-calendar-view";
+  function renderAgenda() {
+    const today = todayISO();
+    const cur = view.getFullYear() === new Date().getFullYear() && view.getMonth() === new Date().getMonth();
+    const start = cur ? today : iso(new Date(view.getFullYear(), view.getMonth(), 1));
+    const end = cur ? addDays(today, 34) : iso(new Date(view.getFullYear(), view.getMonth() + 1, 0));
+    const byDay = {};
+    for (const j of state.jobs) for (const d of j.days) if (d.date >= start && d.date <= end) (byDay[d.date] ||= []).push({ j, d });
+    const s0 = parseISO(start); const monday = addDays(start, -((s0.getDay() + 6) % 7));
+    let strip = "";
+    for (let i = 0; i < 14; i++) {
+      const key = addDays(monday, i), dt = parseISO(key), items = byDay[key] || [];
+      const dots = [...new Set(items.map((x) => x.j.status))].slice(0, 3).map((st) => `<i class="s-${st}"></i>`).join("");
+      strip += `<button type="button" class="sd${key === today ? " today" : ""}${items.length ? " has" : ""}${key < start ? " past" : ""}" data-date="${key}" aria-label="${esc(fmtLong(key))}${items.length ? `, ${items.length} job day${items.length > 1 ? "s" : ""}` : ""}">
+        ${i < 7 ? `<span>${dt.toLocaleDateString("en-GB", { weekday: "short" })}</span>` : ""}<b>${dt.getDate()}</b><em>${dots}</em></button>`;
+    }
+    $("#weekStrip").innerHTML = strip;
+    const dates = Object.keys(byDay).sort();
+    if (cur && !byDay[today]) dates.unshift(today);
+    const list = $("#agendaList");
+    list.innerHTML = dates.map((key) => {
+      const items = (byDay[key] || []).sort((x, y) => byDate(x.d, y.d));
+      const n = daysBetween(today, key);
+      const name = n === 0 ? `Today, ${fmtLong(key).replace(/ \w+$/, "")}` : n === 1 ? `Tomorrow, ${fmtLong(key).replace(/ \w+$/, "")}` : fmtLong(key);
+      const clash = new Set(items.map((x) => x.j.id)).size > 1;
+      const total = items.reduce((sum, x) => sum + (dayHours(x.d) || 0), 0);
+      const tag = !items.length ? "free" : clash ? "two jobs" : total ? hrs(total) : "";
+      return `<h3 class="ag-day${n === 0 ? " today" : ""}${clash ? " clash" : ""}" data-date="${key}">${esc(name)}<small>${tag}</small></h3>` +
+        (items.length ? items.map(({ j, d }) => {
+          const where = j.venue || j.city || "";
+          const time = d.call ? `${d.call}${d.wrap ? ` to ${d.wrap}` : ""}` : "No call time";
+          const h = dayHours(d);
+          const side = isHold(j) ? STATUS[j.status].toLowerCase() : h != null && h > num(state.rates.baseHours) ? "long day" : j.status === "confirmed" ? "" : STATUS[j.status].toLowerCase();
+          return `<button type="button" class="ag-row s-${j.status}" data-job="${j.id}"><i></i><span class="ag-main"><b>${esc(j.title)}</b><span>${esc([time, where].filter(Boolean).join(", "))}. ${esc(DAY_TYPES[d.type].split(" ")[0])}.</span></span><span class="ag-fee">${money(jobCalc(j).perDay[d.date] || 0)}<small>${esc(side)}</small></span></button>`;
+        }).join("") : "");
+    }).join("") || `<p class="ag-free">Nothing booked in ${esc(view.toLocaleDateString("en-GB", { month: "long" }))}. Tap + to add a job.</p>`;
+  }
+  $("#agendaList").addEventListener("click", (e) => { const r = e.target.closest("[data-job]"); if (r) openJob(r.dataset.job); });
+  $("#weekStrip").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-date]"); if (!b) return;
+    const head = $(`#agendaList .ag-day[data-date="${b.dataset.date}"]`);
+    if (head && b.classList.contains("has")) head.scrollIntoView({ behavior: "smooth", block: "start" }); else openDay(b.dataset.date);
+  });
+  function applyView() {
+    const month = localStorage.getItem(VIEW_KEY) === "month";
+    $("#calendarSection").classList.toggle("as-agenda", !month);
+    const t = $("#viewToggle"); t.textContent = month ? "List" : "Month"; t.setAttribute("aria-label", month ? "Show the day list" : "Show the month grid");
+  }
+  $("#viewToggle").addEventListener("click", () => { localStorage.setItem(VIEW_KEY, localStorage.getItem(VIEW_KEY) === "month" ? "list" : "month"); applyView(); });
+  setInterval(renderCountdown, 20000);
 
   function render() {
     renderBrief();
     renderCalendar();
+    renderAgenda(); applyView();
     renderMoney();
     renderIssues();
     renderUpcoming();

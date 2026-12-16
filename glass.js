@@ -129,7 +129,7 @@
   const spy = () => {
     if (phone.matches || Date.now() < lock) return;
     let current = home;
-    for (const tab of tabs) {
+    for (const tab of scrollY < 60 ? [] : tabs) {
       const el = section(tab);
       if (el && el.offsetParent !== null && el.getBoundingClientRect().top < innerHeight * 0.4) current = tab;
     }

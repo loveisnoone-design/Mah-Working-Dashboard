@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Show Calendar</title>
-  <meta name="theme-color" content="#C4AC9B" />
+  <meta name="theme-color" content="#1F1620" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icon.svg" />
@@ -20,6 +20,7 @@
       <div class="brief-text">
         <p class="brief-date" id="briefDate"></p>
         <h2 class="brief-headline" id="briefHeadline"></h2>
+        <div class="countdown" id="countdown" hidden></div>
       </div>
       <div class="brief-card glass" id="briefCard"></div>
     </section>
@@ -30,6 +31,7 @@
       <div class="month-nav">
         <h1 id="monthTitle" class="month-title"></h1>
         <div class="nav-buttons">
+          <button class="btn ghost" id="viewToggle" aria-pressed="false">Month</button>
           <button class="icon-btn" id="prevMonth" aria-label="Previous month">‹</button>
           <button class="btn ghost" id="todayBtn">Today</button>
           <button class="icon-btn" id="nextMonth" aria-label="Next month">›</button>
@@ -45,6 +47,10 @@
 
     <main class="layout">
       <section class="calendar glass" id="calendarSection" aria-label="Month calendar">
+        <div class="agenda" id="agenda">
+          <div class="week-strip" id="weekStrip"></div>
+          <div class="agenda-list" id="agendaList"></div>
+        </div>
         <div class="weekdays" aria-hidden="true">
           <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
         </div>

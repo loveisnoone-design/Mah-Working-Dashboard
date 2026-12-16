@@ -989,3 +989,179 @@ form.viewing .dialog-head { margin-bottom: -34px; justify-content: flex-end; }
   #jobDialog .form-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (min-width: 981px) and (prefers-reduced-motion: reduce) { #jobDialog[open] { animation: none; } }
+
+/* ================= Dusk: countdown, job pass, day list ================= */
+:root {
+  color-scheme: dark;
+  --ink: #F6ECE5; --muted: #C9B8AF; --line: rgba(255, 255, 255, .13); --soft: rgba(255, 255, 255, .08);
+  --accent: #F08A70; --focus: #F6ECE5; --late: #FFA08E; --money: #F2C879; --free: #6FD9A6;
+  --field: #1B1319;
+  --blob-1: #7A3B4A; --blob-2: #B5553C; --blob-3: #3C2B4A; --blob-4: #6A2F2A;
+  --glass: rgba(255, 255, 255, .08); --glass-thin: rgba(255, 255, 255, .06); --glass-thick: rgba(36, 26, 31, .9);
+  --edge: rgba(255, 255, 255, .16); --glass-shadow: rgba(0, 0, 0, .38);
+  --confirmed: #3FBF86; --invoiced: #7B98F5; --hold1: #E9B94B; --hold2: #F2914E; --paid: #9C8D86;
+}
+html { background: var(--field); }
+body { color: var(--ink); }
+.glass { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 14px 34px var(--glass-shadow); }
+.glass::after { background: radial-gradient(260px circle at var(--mx, -400px) var(--my, -400px), rgba(255, 255, 255, .12), transparent 65%); }
+.btn.ghost, .panel .btn.ghost, .dialog .btn.ghost, .icon-btn, .btn.dark { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .22); color: var(--ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14); }
+.btn.ghost:hover, .panel .btn.ghost:hover, .dialog .btn.ghost:hover, .icon-btn:hover, .btn.dark:hover { background: rgba(255, 255, 255, .2); border-color: rgba(255, 255, 255, .4); }
+.btn.primary { background: #F6ECE5; border-color: #F6ECE5; color: #1E1513; box-shadow: 0 8px 22px rgba(0, 0, 0, .35); }
+.btn.primary:hover { background: #fff; border-color: #fff; }
+.btn.primary:focus-visible, .tab-add:focus-visible { outline-color: #1E1513; box-shadow: 0 0 0 4px #F6ECE5; }
+.btn.danger.ghost { color: #FFA08E; }
+.link-btn, .panel a, .dialog a:not(.btn) { color: var(--accent); }
+input, select, textarea { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .2); color: var(--ink); }
+input::placeholder, textarea::placeholder { color: rgba(246, 236, 229, .45); }
+select option { background: #2A1F24; color: var(--ink); }
+code { background: rgba(255, 255, 255, .12); }
+.dialog { background: var(--glass-thick); color: var(--ink); border: 1px solid var(--edge); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 30px 70px rgba(0, 0, 0, .55); }
+.dialog::backdrop { background: rgba(10, 6, 9, .5); }
+.toast { background: rgba(44, 32, 37, .92); color: var(--ink); border-color: var(--edge); }
+.job-issues li { color: #2A1410; }
+.day { background: rgba(255, 255, 255, .06); color: var(--ink); border-color: rgba(255, 255, 255, .08); }
+.day:hover { background: rgba(255, 255, 255, .14); }
+.day.other { opacity: .45; }
+.day.off { background: repeating-linear-gradient(-45deg, rgba(255,255,255,.1) 0 6px, rgba(255,255,255,.02) 6px 12px); }
+.day.today .num { background: #F6ECE5; color: #1E1513; }
+.chip.s-hold1 { background: rgba(233, 185, 75, .2); color: #F6DDA0; } .chip.s-hold2 { background: rgba(242, 145, 78, .22); color: #FFCBA6; }
+.chip.s-invoiced { background: rgba(123, 152, 245, .24); color: #D5DEFF; } .chip.s-paid { background: rgba(255, 255, 255, .1); color: var(--muted); }
+.month-title small { color: var(--accent); }
+.money-total, .view-fee-total, .bar.on .bar-value { color: #F5A48E; }
+.bar-fill { background: rgba(255, 255, 255, .16); } .bar.on .bar-fill { background: linear-gradient(180deg, #F08A70, #C9503A); }
+.stat.hero { background: linear-gradient(135deg, rgba(202, 84, 62, .9), rgba(150, 52, 40, .9)); }
+.view-fee, .date-tile { background: rgba(255, 255, 255, .08); }
+.job-view .view-status { background: rgba(255, 255, 255, .14); color: var(--ink); }
+.tabbar { background: rgba(40, 30, 34, .6); border-color: rgba(255, 255, 255, .16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 14px 34px rgba(0, 0, 0, .45); color: var(--ink); }
+.tab { color: rgba(246, 236, 229, .78); } .tab.on { color: #fff; }
+.tab-pill { background: rgba(255, 255, 255, .16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
+.tab-add { background: #F6ECE5; color: #1E1513; box-shadow: 0 8px 20px rgba(0, 0, 0, .4); }
+.tab-badge { box-shadow: 0 0 0 2px #2A1F24; background: #E2573F; }
+.sheet { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 24px 60px rgba(0, 0, 0, .55); }
+.sheet-grab { background: rgba(255, 255, 255, .32); }
+.sheet-backdrop { background: rgba(10, 6, 9, .4); }
+.item-title .late, .late { color: var(--late); } .soon { color: var(--money); }
+.view-kit input { accent-color: #F08A70; }
+
+/* Countdown */
+.countdown { margin-top: 14px; }
+.flip { display: flex; align-items: center; gap: 7px; }
+.flip b { width: 56px; height: 74px; border-radius: 13px; display: grid; place-items: center; font-size: 46px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+  color: #1E1513; background: linear-gradient(180deg, #fff 0 49%, #D9CBC2 49% 51%, #EFE4DC 51%); box-shadow: 0 10px 24px rgba(0, 0, 0, .4); }
+.flip i { font-style: normal; font-size: 36px; font-weight: 700; opacity: .7; }
+.count-cap { margin: 10px 0 0; font-weight: 600; font-size: 15px; }
+.count-cap span { display: block; font-weight: 400; font-size: 13.5px; color: var(--muted); margin-top: 2px; }
+
+/* Job pass */
+.brief-card, .brief-card.glass { background: none; border: 0; padding: 0; gap: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: #1E1513; filter: drop-shadow(0 18px 30px rgba(0, 0, 0, .4)); overflow: visible; }
+.brief-card.glass::after { display: none; }
+.pass-top, .pass-bottom { background: #F6ECE5; padding: 18px 20px; }
+.pass-top { border-radius: 26px 26px 0 0; padding-bottom: 16px;
+  -webkit-mask: radial-gradient(11px at 0 100%, #0000 97%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(11px at 100% 100%, #0000 97%, #000) 100% 0 / 51% 100% no-repeat;
+  mask: radial-gradient(11px at 0 100%, #0000 97%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(11px at 100% 100%, #0000 97%, #000) 100% 0 / 51% 100% no-repeat; }
+.pass-bottom { border-radius: 0 0 26px 26px; position: relative; padding-top: 16px;
+  -webkit-mask: radial-gradient(11px at 0 0, #0000 97%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(11px at 100% 0, #0000 97%, #000) 100% 0 / 51% 100% no-repeat;
+  mask: radial-gradient(11px at 0 0, #0000 97%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(11px at 100% 0, #0000 97%, #000) 100% 0 / 51% 100% no-repeat; }
+.pass-bottom::before { content: ""; position: absolute; left: 20px; right: 20px; top: -1px; border-top: 2px dashed rgba(30, 21, 19, .22); }
+.brief-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.pass-when { font-size: 13px; color: #5C4A42; }
+.brief-status, .brief-status.s-hold1, .brief-status.s-hold2, .brief-status.s-invoiced, .brief-status.s-paid { background: #1E7A52; color: #fff; }
+.brief-status.s-hold1, .brief-status.s-hold2 { background: #F1CF7C; color: #4A3600; }
+.brief-status.s-invoiced { background: #C9D4FB; color: #14246E; } .brief-status.s-paid { background: #DDD0C8; color: #2A1F1B; }
+.pass-title { margin: 10px 0 2px; font-size: 24px; line-height: 1.12; font-weight: 700; letter-spacing: -0.02em; color: #1E1513; }
+.pass-sub { margin: 0; font-size: 14px; color: #5C4A42; }
+.brief-card .brief-lines { margin: 10px 0 0; gap: 6px; font-size: 13.5px; color: #7A2415; }
+.brief-card .brief-lines b { color: #7A2415; } .brief-card .brief-lines svg { color: #B5412C; }
+.pass-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pass-cols small { display: block; font-size: 12px; color: #6B5850; }
+.pass-cols b { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: #1E1513; }
+.pass-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.pass-fee { font-size: 27px; font-weight: 700; letter-spacing: -0.02em; color: #B5412C; font-variant-numeric: tabular-nums; }
+.brief-card .brief-actions { display: flex; gap: 8px; margin: 0; }
+.brief-card .btn.primary, .brief-card .btn.primary:hover { background: #1E1513; border-color: #1E1513; color: #fff; box-shadow: none; }
+.brief-card .btn.dark, .brief-card .btn.dark:hover { background: transparent; color: #1E1513; border: 1px solid rgba(30, 21, 19, .35); }
+.brief-card .brief-empty { background: #F6ECE5; color: #1E1513; margin: 0; padding: 18px 20px 0; border-radius: 26px 26px 0 0; }
+.brief-card .brief-empty + .brief-actions { background: #F6ECE5; padding: 14px 20px 18px; border-radius: 0 0 26px 26px; }
+
+/* Day list is a phone view; wider screens keep the month grid */
+.agenda, #viewToggle { display: none; }
+@media (min-width: 981px) {
+  .brief-text { display: flex; justify-content: space-between; align-items: end; gap: 24px; flex-wrap: wrap; }
+  .brief-text > .brief-date { flex-basis: 100%; margin: 0; }
+  .countdown { margin: 0; display: flex; align-items: center; gap: 14px; }
+  .flip b { width: 44px; height: 58px; font-size: 36px; border-radius: 11px; } .count-cap { margin: 0; }
+  .brief-card { justify-content: flex-start; padding: 0; }
+  .pass-bottom { flex: 1; }
+}
+@media (max-width: 640px) {
+  .brief-text { text-align: center; padding: 0; }
+  .brief.counting .brief-headline { display: none; }
+  .countdown { margin-top: 10px; }
+  .flip { justify-content: center; }
+  .flip b { width: 54px; height: 70px; font-size: 44px; }
+  .count-cap { font-size: 14.5px; margin-top: 8px; }
+  .pass-top, .pass-bottom { padding: 14px 18px; }
+  .pass-title { font-size: 22px; margin-top: 8px; }
+  .brief-card .brief-lines li:nth-child(n+2) { display: none; }
+  .pass-foot { margin-top: 10px; }
+  .brief-card .btn.dark { display: none; }
+  .brief-card .brief-actions .btn { min-height: 42px; }
+
+  #viewToggle { display: inline-flex; }
+  .calendar { background: rgba(30, 21, 25, .72); border-radius: 28px 28px 22px 22px; }
+  .calendar.as-agenda .weekdays, .calendar.as-agenda .grid, .calendar.as-agenda .legend { display: none; }
+  .calendar.as-agenda .agenda { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .calendar.as-agenda ~ * { display: none; }
+  .week-strip { flex: none; display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; padding: 2px 0 8px; border-bottom: 1px solid var(--line); }
+  .sd { display: grid; justify-items: center; gap: 1px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .sd span { font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+  .sd b { width: 32px; height: 32px; line-height: 32px; border-radius: 50%; font-size: 14.5px; font-weight: 500; text-align: center; }
+  .sd.has b { background: rgba(255, 255, 255, .14); font-weight: 600; }
+  .sd.today b { background: #F6ECE5; color: #1E1513; font-weight: 700; }
+  .sd.past b { opacity: .4; }
+  .sd em { display: flex; gap: 3px; height: 5px; }
+  .sd em i { width: 5px; height: 5px; border-radius: 50%; background: var(--confirmed); }
+  .sd em i.s-hold1 { background: var(--hold1); } .sd em i.s-hold2 { background: var(--hold2); } .sd em i.s-invoiced { background: var(--invoiced); } .sd em i.s-paid { background: var(--paid); }
+  .agenda-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 2px 8px; scroll-padding-top: 4px; }
+  .ag-day { margin: 12px 4px 7px; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; display: flex; justify-content: space-between; align-items: baseline; }
+  .ag-day small { font-size: 12px; font-weight: 500; color: var(--muted); }
+  .ag-day.today { color: var(--accent); } .ag-day.clash small { color: var(--money); }
+  .ag-row { width: 100%; display: grid; grid-template-columns: 6px minmax(0, 1fr) auto; gap: 12px; align-items: center; text-align: left; padding: 11px 13px; margin-bottom: 7px;
+    border: 0; border-radius: 17px; background: rgba(255, 255, 255, .07); color: inherit; font: inherit; cursor: pointer; transition: transform .25s var(--spring), background .2s; }
+  .ag-row:active { transform: scale(.98); background: rgba(255, 255, 255, .13); }
+  .ag-row > i { width: 6px; height: 36px; border-radius: 9px; background: var(--confirmed); }
+  .ag-row.s-hold1 > i { background: repeating-linear-gradient(180deg, var(--hold1) 0 5px, transparent 5px 9px); }
+  .ag-row.s-hold2 > i { background: repeating-linear-gradient(180deg, var(--hold2) 0 5px, transparent 5px 9px); }
+  .ag-row.s-invoiced > i { background: var(--invoiced); } .ag-row.s-paid > i { background: var(--paid); }
+  .ag-main b { display: block; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ag-main span { display: block; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ag-fee { text-align: right; font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .ag-fee small { display: block; font-weight: 400; font-size: 11.5px; color: var(--muted); }
+  .ag-free { margin: 0 4px 6px; font-size: 13px; color: var(--muted); }
+  .month-money { justify-content: center; }
+}
+@media (max-width: 640px) and (max-height: 760px) {
+  .flip b { width: 44px; height: 54px; font-size: 34px; } .count-cap span { display: none; }
+  .brief-card .brief-lines { display: none; } .pass-sub { display: none; }
+  .week-strip .sd:nth-child(n+8) { display: none; }
+}
+form.viewing .job-issues { margin-right: 54px; }
+@media (max-width: 640px) {
+  .flip b { width: 50px; height: 62px; font-size: 40px; }
+  .month-title { font-size: 21px; } .month-title small { display: none; }
+  .month-nav { gap: 6px; } .nav-buttons { gap: 6px; flex: none; }
+  .nav-buttons .btn.ghost { min-height: 36px; padding: 0 12px; font-size: 13px; }
+  .nav-buttons .icon-btn { width: 36px; height: 36px; }
+  .calendar.as-agenda { padding-top: 12px; }
+  .ag-day:first-child { margin-top: 10px; }
+}
+body:has(.calendar.as-agenda) .month-money { display: none; }
+#viewToggle { align-items: center; }
+@media (min-width: 981px) { .pass-bottom { display: flex; flex-direction: column; gap: 14px; } .pass-foot { margin-top: auto; } }
+@media (max-width: 640px) {
+  .brief-card .brief-lines { display: none; }
+  .week-strip .sd:nth-child(n+8) { display: none; }
+  .week-strip { padding-bottom: 6px; }
+}
+@media (max-width: 640px) { .brief, .layout { align-items: stretch; } }
