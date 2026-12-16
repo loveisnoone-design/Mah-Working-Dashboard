@@ -304,8 +304,9 @@
   }
 
   // ---------- Render: side panels ----------
-  function renderMoney() {
-    const prefix = `${view.getFullYear()}-${pad(view.getMonth() + 1)}`;
+  // Totals for one month, split by where the money stands.
+  function monthSums(year, month) {
+    const prefix = `${year}-${pad(month + 1)}`;
     const sum = { hold: 0, confirmed: 0, invoiced: 0, paid: 0 };
     let workDays = 0;
     for (const j of state.jobs) {
@@ -314,6 +315,25 @@
       for (const [date, amount] of Object.entries(perDay)) if (date.startsWith(prefix)) sum[bucket] += amount;
       if (!isHold(j)) workDays += j.days.filter((d) => d.date.startsWith(prefix)).length;
     }
+    return { sum, workDays, booked: sum.confirmed + sum.invoiced + sum.paid };
+  }
+
+  function renderMoney() {
+    const { sum, workDays, booked } = monthSums(view.getFullYear(), view.getMonth());
+    $("#monthMoney").innerHTML = `<span><b>${money(booked)}</b> booked</span><span><b>${money(sum.invoiced)}</b> unpaid</span>` + (sum.hold ? `<span><b>${money(sum.hold)}</b> on hold</span>` : "");
+    // Six months ending with the one on screen, so a quiet or busy month stands out.
+    const months = [];
+    for (let i = 5; i >= 0; i--) { const d = new Date(view.getFullYear(), view.getMonth() - i, 1); months.push({ d, total: monthSums(d.getFullYear(), d.getMonth()).booked }); }
+    const peak = Math.max(1, ...months.map((m) => m.total));
+    const trend = $("#moneyTrend");
+    trend.innerHTML = months.map((m, i) => {
+      const label = m.d.toLocaleDateString("en-GB", { month: "short" });
+      return `<button type="button" class="bar${i === 5 ? " on" : ""}" data-shift="${i - 5}" aria-label="${label} ${m.d.getFullYear()}, ${money(m.total)} booked">
+        <span class="bar-value">${m.total ? (m.total >= 1000 ? Math.round(m.total / 1000) + "k" : m.total) : ""}</span>
+        <span class="bar-fill" style="height:${Math.max(4, Math.round((m.total / peak) * 100))}%"></span>
+        <span class="bar-label">${label}</span></button>`;
+    }).join("");
+    trend.querySelectorAll("[data-shift]").forEach((b) => b.addEventListener("click", () => { const n = +b.dataset.shift; if (n) { view = new Date(view.getFullYear(), view.getMonth() + n, 1); render(); } }));
     const monthName = view.toLocaleDateString("en-GB", { month: "long" });
     const stat = (cls, label, value, sub) => `<article class="stat glass ${cls}"><h3>${label}</h3><p class="stat-value">${value}</p><p class="stat-sub">${sub}</p></article>`;
     $("#statRow").innerHTML =

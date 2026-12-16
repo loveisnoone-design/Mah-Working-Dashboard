@@ -94,6 +94,19 @@
   const count = () => { const n = issues.querySelectorAll("li:not(.empty)").length; badge.hidden = !n; badge.textContent = n; badge.setAttribute("aria-label", `${n} to do`); };
   new MutationObserver(count).observe(issues, { childList: true }); count();
 
+  // Swipe the calendar sideways to change month, as in iOS calendars.
+  const cal = $("calendarSection");
+  let sx = null, sy = 0;
+  cal.addEventListener("touchstart", (e) => { if (e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } }, { passive: true });
+  cal.addEventListener("touchend", (e) => {
+    if (sx == null || !phone.matches) return;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    cal.classList.remove("slide-left", "slide-right");
+    $(dx < 0 ? "nextMonth" : "prevMonth").click();
+    void cal.offsetWidth; cal.classList.add(dx < 0 ? "slide-left" : "slide-right");
+  }, { passive: true });
+
   // ---------- Tabs ----------
   // The month's numbers are a card row on wide screens and a panel on narrow ones.
   const section = (tab) => { const el = $(tab.dataset.go); return el && el.offsetParent === null && tab.dataset.go === "moneyPanel" ? $("statRow") : el; };
