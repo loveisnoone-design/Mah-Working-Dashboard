@@ -530,3 +530,153 @@ input, select, textarea { border-radius: 12px; padding: 10px 12px; border-color:
   .topbar { gap: 12px; }
   .brief-actions .btn { flex: 1; }
 }
+
+/* ---------- Liquid glass: translucent panels over a slow-moving colour field ---------- */
+:root {
+  --muted: #4A3329;
+  --accent: #C2330F;
+  --focus: #C2330F;
+  --line: rgba(35, 21, 15, .14);
+  --soft: rgba(255, 255, 255, .45);
+  --field: #FFD9C6;
+  --blob-1: #FF9A6B; --blob-2: #FF6FA3; --blob-3: #FFC46B; --blob-4: #FF8A5B;
+  --glass: rgba(255, 255, 255, .52);
+  --glass-thin: rgba(255, 255, 255, .42);
+  --glass-thick: rgba(255, 250, 247, .82);
+  --edge: rgba(255, 255, 255, .78);
+  --glass-shadow: rgba(140, 50, 20, .16);
+  --spring: cubic-bezier(.3, 1.5, .45, 1);
+}
+html { background: var(--field); }
+body { background: transparent; position: relative; }
+body::before, body::after {
+  content: ""; position: fixed; inset: -25%; z-index: -1; pointer-events: none;
+  will-change: transform;
+}
+body::before {
+  background:
+    radial-gradient(38% 34% at 22% 20%, var(--blob-1) 0, transparent 70%),
+    radial-gradient(36% 36% at 82% 34%, var(--blob-2) 0, transparent 70%);
+  animation: drift-a 26s ease-in-out infinite alternate;
+}
+body::after {
+  background:
+    radial-gradient(40% 38% at 18% 74%, var(--blob-3) 0, transparent 70%),
+    radial-gradient(36% 34% at 84% 88%, var(--blob-4) 0, transparent 70%);
+  animation: drift-b 32s ease-in-out infinite alternate;
+}
+@keyframes drift-a { to { transform: translate3d(6%, 5%, 0) rotate(8deg) scale(1.08); } }
+@keyframes drift-b { to { transform: translate3d(-5%, -6%, 0) rotate(-10deg) scale(1.1); } }
+
+.glass, .btn.ghost, .icon-btn, .tabbar, .toast {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(255, 255, 255, .25), 0 12px 32px var(--glass-shadow);
+}
+.glass { position: relative; isolation: isolate; }
+.glass::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
+  background: radial-gradient(260px circle at var(--mx, -400px) var(--my, -400px), rgba(255, 255, 255, .55), transparent 65%);
+  transition: opacity .4s;
+}
+.panel, .panel.money, .calendar { background: var(--glass); }
+.panel.data { background: transparent; border: 1.5px dashed rgba(35, 21, 15, .25); box-shadow: none; }
+
+.brief-card { background: var(--glass); color: var(--ink); border-radius: 30px; }
+.brief-lines, .brief-empty { color: var(--ink); }
+.brief-lines b { color: var(--ink); }
+.brief-lines svg { color: var(--accent); }
+.btn.dark, .panel .btn.ghost, .dialog .btn.ghost, .btn.ghost, .icon-btn { background: var(--glass-thin); color: var(--ink); border: 1px solid var(--edge); }
+.btn.ghost:hover, .panel .btn.ghost:hover, .dialog .btn.ghost:hover, .icon-btn:hover, .btn.dark:hover { border-color: #fff; background: rgba(255, 255, 255, .7); }
+.btn { border-radius: 999px; }
+.btn.primary { border-color: rgba(255, 255, 255, .5); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 8px 20px rgba(194, 51, 15, .28); }
+.btn.primary:hover { background: #A62A0B; border-color: rgba(255, 255, 255, .5); }
+.day { background: rgba(255, 255, 255, .42); }
+.day:hover { background: rgba(255, 255, 255, .75); }
+.day.outside { background: transparent; color: #6E5A50; }
+.day.off { background: repeating-linear-gradient(-45deg, rgba(255,255,255,.4) 0 6px, rgba(35,21,15,.08) 6px 12px); }
+input, select, textarea { background: rgba(255, 255, 255, .7); border-color: rgba(35, 21, 15, .2); }
+code { background: rgba(255, 255, 255, .6); }
+
+/* Things you press give a little, then spring back */
+.btn, .icon-btn, .day, .item, .tab, .tab-add { transition: transform .35s var(--spring), background-color .2s, border-color .2s; }
+.btn:active, .icon-btn:active, .tab-add:active { transform: scale(.94); }
+.day:active { transform: scale(.93); }
+.item:active { transform: scale(.985); }
+
+/* Sheets rise and settle */
+.dialog {
+  background: var(--glass-thick);
+  -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+  border: 1px solid var(--edge); border-radius: 30px;
+  box-shadow: inset 0 1px 0 #fff, 0 30px 70px rgba(90, 30, 10, .35);
+}
+.dialog[open] { animation: sheet .5s var(--spring); }
+.dialog::backdrop { background: rgba(60, 20, 8, .28); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: fade .3s ease-out; }
+@keyframes sheet { from { opacity: 0; transform: translateY(48px) scale(.92); } 60% { opacity: 1; } }
+@keyframes fade { from { opacity: 0; } }
+.toast { background: var(--glass-thick); color: var(--ink); animation: sheet .5s var(--spring); }
+.toast-body span { color: var(--muted); }
+.toast .icon-btn { color: var(--ink); }
+
+/* First load: surfaces float up one after another */
+.brief-text, .brief-card, .topbar, .calendar, .ledger > .panel { animation: rise .7s var(--spring) backwards; }
+.brief-card { animation-delay: .06s; }
+.topbar { animation-delay: .12s; }
+.calendar { animation-delay: .18s; }
+.ledger > .panel:nth-child(1) { animation-delay: .22s; }
+.ledger > .panel:nth-child(2) { animation-delay: .28s; }
+.ledger > .panel:nth-child(3) { animation-delay: .34s; }
+.ledger > .panel:nth-child(n+4) { animation-delay: .4s; }
+@keyframes rise { from { opacity: 0; transform: translateY(26px) scale(.97); } }
+
+/* Bottom bar (phone): a glass pill that slides between sections */
+.tabbar { display: none; }
+@media (max-width: 640px) {
+  .app { padding-bottom: 116px; }
+  .tabbar {
+    display: flex; align-items: center; justify-content: space-between;
+    position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 40;
+    border-radius: 999px; padding: 7px 8px;
+    animation: rise .7s var(--spring) .3s backwards;
+  }
+  .tab {
+    position: relative; z-index: 1; flex: 1; border: 0; background: none; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-height: 50px; border-radius: 999px; font-size: 11.5px; font-weight: 500; color: var(--ink);
+  }
+  .tab.on { font-weight: 700; }
+  .tab:active { transform: scale(.9); }
+  .tab-pill {
+    position: absolute; left: 0; top: 7px; height: 50px; width: 0; border-radius: 999px;
+    background: rgba(255, 255, 255, .7);
+    box-shadow: inset 0 1px 0 #fff, 0 4px 12px rgba(140, 50, 20, .18);
+    transition: transform .55s var(--spring), width .55s var(--spring);
+  }
+  .tab-add {
+    position: relative; z-index: 1; flex: none; width: 54px; height: 54px; margin: 0 4px; border-radius: 50%; cursor: pointer;
+    background: var(--accent); color: #fff; border: 1px solid rgba(255, 255, 255, .5);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 8px 20px rgba(194, 51, 15, .3);
+  }
+  .toasts { bottom: 96px; }
+  .top-actions #newJobBtn { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before, body::after, .brief-text, .brief-card, .topbar, .calendar, .ledger > .panel, .tabbar, .dialog[open], .dialog::backdrop, .toast { animation: none; }
+  .btn, .icon-btn, .day, .item, .tab, .tab-add, .tab-pill { transition: none; }
+  .glass::after { display: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass, .btn.ghost, .icon-btn, .tabbar, .toast { background: rgba(255, 250, 247, .9); }
+}
+
+.panel.money { border-color: var(--edge); }
+.form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.form-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.form-grid label { min-width: 0; }
+.form-grid input, .form-grid select, .form-grid textarea { width: 100%; min-width: 0; }
+@media (max-width: 640px) { .form-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
