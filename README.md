@@ -75,6 +75,18 @@ Click **Connect Google Calendar** and follow the steps in the dialog to create a
 
 Keyboard: `←` / `→` change month, `n` starts a new job.
 
+## Paperwork
+
+Open a saved job and choose **Create paperwork**. The quotation (or invoice) is
+filled in from the job: client, venue, dates, each kind of day, playback,
+overtime, transport and the total. Change the job and the document follows.
+
+- Each document gets a number such as `QT-2026-001`; you can change it.
+- **Share PDF**, **Save PDF** or **Print**. Page 2 carries the terms, the
+  sign-off box and, if you add one, a watermarked copy of your ID card.
+- Your own details and the ID card photo are kept in this browser only. They
+  are not sent to Google and are not part of the backup file.
+
 ## Saved versions
 
 - **Demo A** is kept in the `demo-a/` folder: warm glass look, phone home with brief and month calendar, glass sheets, read-first job card, desktop side panel. Open `demo-a/index.html` to use it. It shares your saved jobs with the main app.

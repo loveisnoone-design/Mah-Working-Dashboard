@@ -156,7 +156,7 @@
     if (ext) lines.push({ label: `${extDays} long day${extDays > 1 ? "s" : ""} (over ${num(r.baseHours)} hr) at ${money(r.extFee)}`, amount: ext });
     if (pb) lines.push({ label: `Playback system, ${pbDays} day${pbDays > 1 ? "s" : ""} at ${money(r.playback)}`, amount: pb });
     if (transport) lines.push({ label: "Transport", amount: transport });
-    return { lines, total: labor + ext + pb + pctAmount + transport, perDay };
+    return { lines, total: labor + ext + pb + pctAmount + transport, perDay, parts: { rate, groups, labor, ext, pb, extDays, pbDays, pctAmount, transport } };
   }
 
   // ---------- Warnings ----------
@@ -791,11 +791,13 @@
       ${extra ? `<ul class="view-rows">${extra}</ul>` : ""}
       <div class="view-actions">
         ${next ? `<button type="button" class="btn primary" data-next="${next[0]}">${next[1]}</button>` : ""}
+        <button type="button" class="btn ghost" data-paper>${j.doc ? `Paperwork, ${esc(j.doc.no)}` : "Create paperwork"}</button>
         <button type="button" class="btn ghost" data-edit>Edit details</button>
       </div>`;
   }
   $("#jobView").addEventListener("click", (e) => {
     if (e.target.closest("[data-edit]")) { jobForm.classList.remove("viewing"); renderJobView(); return; }
+    if (e.target.closest("[data-paper]") && original && window.FCPaper) { const id = original.id; jobDialog.close(); window.FCPaper.open(id); return; }
     const next = e.target.closest("[data-next]");
     if (!next || !original) return;
     original.status = next.dataset.next;
@@ -1120,6 +1122,7 @@
   window.FC = {
     get state() { return state; },
     save, render, uid, iso, parseISO, pad, addDays, money, num, jobCalc, dayHours, isHold, toast,
+    openJob: (id) => openJob(id), markDirty: (j) => markDirty(j), syncSoon: () => syncSoon(),
     STATUS, DAY_TYPES, DAY_SHORT, PACKAGES,
   };
 

@@ -1,0 +1,492 @@
+// Paperwork: a quotation or invoice built from a job, exported as PDF.
+// The document is filled in from the job every time it opens, so days, rates
+// and totals always match the job. Your own details and ID card photo live in
+// a separate store on this device: they never go to Google or into a backup.
+(() => {
+  const FC = window.FC;
+  if (!FC) return;
+  const $ = (s, el = document) => el.querySelector(s);
+  const PROFILE_KEY = "show-calendar-profile";
+  const PAGE_W = 794, PAGE_H = 1123; // A4 at 96 dpi
+  const KINDS = {
+    quote: { th: "ใบเสนอราคา", en: "Quotation", prefix: "QT" },
+    invoice: { th: "ใบแจ้งหนี้", en: "Invoice", prefix: "INV" },
+  };
+  const TH_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+  const TYPE_TH = { show: "Show", setup: "Load-in / ซ้อม", travel: "เดินทาง", dark: "Dark day" };
+
+  const dialog = $("#paperDialog"), form = $("#paperForm"), preview = $("#paperPreview"), status = $("#paperStatus");
+  let job = null, built = null, buildTimer = 0, buildSeq = 0;
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  const amt = (n) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const whole = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const thDate = (isoDate) => { const d = FC.parseISO(isoDate); return `${d.getDate()} ${TH_MONTHS[d.getMonth()]} ${d.getFullYear() + 543}`; };
+  const byDate = (a, b) => a.date.localeCompare(b.date);
+
+  // ---------- Your details (this device only) ----------
+  const loadProfile = () => { try { return JSON.parse(localStorage.getItem(PROFILE_KEY)) || {}; } catch { return {}; } };
+  let profile = loadProfile();
+  const saveProfile = () => {
+    try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); return true; }
+    catch { FC.toast("That photo is too large to keep on this device. Try a smaller one."); return false; }
+  };
+
+  // ---------- Amount in Thai words ----------
+  function thaiNumber(n) {
+    const D = ["", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"];
+    const U = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน"];
+    if (n === 0) return "ศูนย์";
+    let out = "";
+    if (n >= 1e6) { out += thaiNumber(Math.floor(n / 1e6)) + "ล้าน"; n %= 1e6; }
+    const s = String(n);
+    for (let i = 0; i < s.length; i++) {
+      const d = +s[i], pos = s.length - 1 - i;
+      if (!d) continue;
+      if (pos === 1) out += d === 1 ? "สิบ" : d === 2 ? "ยี่สิบ" : D[d] + "สิบ";
+      else if (pos === 0 && d === 1 && (s.length > 1 || out)) out += "เอ็ด";
+      else out += D[d] + U[pos];
+    }
+    return out;
+  }
+  function bahtText(value) {
+    const satang = Math.round(value * 100);
+    const baht = Math.floor(satang / 100), st = satang % 100;
+    return (baht ? thaiNumber(baht) + "บาท" : st ? "" : "ศูนย์บาท") + (st ? thaiNumber(st) + "สตางค์" : "ถ้วน");
+  }
+
+  // ---------- Document details kept on the job ----------
+  function nextNumber(kind, year) {
+    const head = `${KINDS[kind].prefix}-${year}-`;
+    let max = 0;
+    for (const j of FC.state.jobs) {
+      const no = j.doc?.nos?.[kind];
+      if (no && no.startsWith(head)) max = Math.max(max, parseInt(no.slice(head.length), 10) || 0);
+    }
+    return head + String(max + 1).padStart(3, "0");
+  }
+  function ensureDoc(j) {
+    const today = FC.iso(new Date());
+    const d = (j.doc ||= {});
+    d.kind ||= j.status === "invoiced" || j.status === "paid" ? "invoice" : "quote";
+    d.nos ||= {};
+    d.issued ||= today;
+    d.validDays ||= 15;
+    d.contact ??= (j.contacts || []).find((c) => c.name)?.name || "";
+    d.address ??= "";
+    d.taxId ??= "";
+    d.includeId ??= true;
+    d.nos[d.kind] ||= nextNumber(d.kind, FC.parseISO(d.issued).getFullYear());
+    d.no = d.nos[d.kind];
+    return d;
+  }
+
+  // ---------- Rows, straight from the job ----------
+  function dateList(days) {
+    const ds = [...days].sort(byDate).map((d) => FC.parseISO(d.date));
+    return ds.map((d, i) => (i === ds.length - 1 || ds[i + 1].getMonth() !== d.getMonth() ? `${d.getDate()} ${TH_MONTHS[d.getMonth()]}` : d.getDate())).join(", ");
+  }
+  function dateRange(days) {
+    if (!days.length) return "ยังไม่ระบุวัน";
+    const s = [...days].sort(byDate);
+    const a = FC.parseISO(s[0].date), b = FC.parseISO(s[s.length - 1].date);
+    const n = new Set(s.map((d) => d.date)).size;
+    const count = ` (${n} วัน)`;
+    if (s[0].date === s[s.length - 1].date) return thDate(s[0].date) + count;
+    if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) return `${a.getDate()}–${thDate(s[s.length - 1].date)}` + count;
+    return `${a.getDate()} ${TH_MONTHS[a.getMonth()]} – ${thDate(s[s.length - 1].date)}` + count;
+  }
+  function rowsFor(j) {
+    const r = FC.state.rates, c = FC.jobCalc(j), p = c.parts;
+    const system = FC.PACKAGES[j.package] || "";
+    const rows = [];
+    const firstDay = (type) => j.days.filter((d) => d.type === type).map((d) => d.date).sort()[0] || "";
+    for (const type of Object.keys(p.groups).sort((a, b) => firstDay(a).localeCompare(firstDay(b)))) {
+      const g = p.groups[type];
+      const days = j.days.filter((d) => d.type === type);
+      rows.push({
+        th: `ค่าบริการควบคุมระบบภาพ ${FC.num(r.baseHours)} ชม./วัน`, en: "Video system operation",
+        sub: `${system}, ${TYPE_TH[type]}${g.pct !== 100 ? ` คิด ${g.pct}%` : ""}: ${dateList(days)}`,
+        qty: g.n, each: g.each, total: g.n * g.each,
+      });
+    }
+    if (p.pb) rows.push({
+      th: "ค่าอุปกรณ์ระบบ Playback", en: "Equipment rental",
+      sub: `Mac Studio M5 Ultra พร้อมซอฟต์แวร์และชุดสายสัญญาณ: ${dateList(j.days.filter((d) => d.playback))}`,
+      qty: p.pbDays, each: FC.num(r.playback), total: p.pb,
+    });
+    if (p.ext) rows.push({
+      th: "ค่าล่วงเวลา", en: "Overtime",
+      sub: `เกิน ${FC.num(r.baseHours)} ชม. สูงสุด ${FC.num(r.maxHours)} ชม./วัน เหมาจ่าย: ${dateList(j.days.filter((d) => { const h = FC.dayHours(d); return h != null && h > FC.num(r.baseHours); }))}`,
+      qty: p.extDays, each: FC.num(r.extFee), total: p.ext,
+    });
+    if (p.transport) rows.push({
+      th: "ค่าเดินทางและขนส่ง", en: "Transport allowance",
+      sub: "เดินทางและขนย้ายอุปกรณ์ ไป-กลับสนามบิน", qty: 1, unit: "ทริป", each: p.transport, total: p.transport,
+    });
+    return { rows, subtotal: p.labor + p.ext + p.pb + p.transport, pct: p.pctAmount, total: c.total };
+  }
+  function pctBase() {
+    const r = FC.state.rates;
+    return ["ค่าบริการ", r.pctOnExt ? "ค่าล่วงเวลา" : "", r.pctOnPlayback ? "ค่าอุปกรณ์" : ""].filter(Boolean).join(" + ");
+  }
+
+  function terms() {
+    const r = FC.state.rates, m = whole;
+    return [
+      ["ชั่วโมงการทำงานและค่าล่วงเวลา", "Working Hours & Overtime", [
+        `อัตราค่าบริการปกติครอบคลุมเวลาทำงาน ${m(r.baseHours)} ชั่วโมงต่อวัน (รวมเวลาพักรับประทานอาหาร 1 ชั่วโมง) นับตั้งแต่เวลาเรียกตัว (Call Time) จนถึงเวลาเสร็จสิ้นภารกิจ (Wrap Time)`,
+        `หากปฏิบัติงานเกิน ${m(r.baseHours)} ชั่วโมง คิดค่าล่วงเวลาเหมาจ่ายเพิ่ม ${m(r.extFee)} บาท/วัน โดยจำกัดชั่วโมงทำงานสูงสุดไม่เกิน ${m(r.maxHours)} ชั่วโมงต่อวัน เพื่อความปลอดภัยและประสิทธิภาพในการควบคุมระบบหน้างาน`,
+        `ระยะเวลาพักระหว่างวัน (Turnaround Time) ต้องไม่น้อยกว่า ${m(r.turnaround)} ชั่วโมง`]],
+      ["การจัดประเภทขนาดระบบ", "System Classification", [
+        `Small System (${m(r.packages.small)} บาท/วัน): งานควบคุมระบบภาพพื้นฐาน Playback หรือ Switcher ขนาดเล็ก 1 ระบบ (เช่น Resolume / Millumin / Roland / ATEM)`,
+        `Big System (${m(r.packages.big)} บาท/วัน): งาน Screen Management ขนาดใหญ่ Multi-screen / Multi-projector Blend หรือระบบที่ต้องใช้ความเชี่ยวชาญเฉพาะทาง (เช่น Barco E2, Analog Way LivePremier, Disguise)`,
+        `Oversea (${m(r.packages.oversea)} บาท/วัน): งานปฏิบัติงานนอกราชอาณาจักรไทยทุกประเภท`]],
+      ["เงื่อนไขเฉพาะงานต่างประเทศ", "Oversea Logistics", [
+        "ผู้ว่าจ้างรับผิดชอบค่าใช้จ่ายด้านการเดินทางทั้งหมด ได้แก่ ตั๋วเครื่องบินไป-กลับ (น้ำหนักสัมภาระโหลดอย่างน้อย 30 กก. สำหรับอุปกรณ์) ที่พักโรงแรมเดี่ยว (Single Occupancy) ใกล้สถานที่จัดงาน อาหารระหว่างปฏิบัติงาน และค่าเดินทางท้องถิ่นหน้างาน",
+        `คิดค่าเดินทางและขนย้ายอุปกรณ์ในประเทศไทยไป-กลับสนามบินเพิ่มเติม ${m(r.transport)} บาทต่อทริป`,
+        `วันเดินทาง (Travel Day) หรือวันว่างระหว่างรอแสดง (Dark Day) ที่ไม่มีการเซ็ตอัพหรือรันงาน คิดอัตรา ${m(r.dayPct.travel)}% ของค่าแรงปกติ`]],
+      ["ความรับผิดชอบต่ออุปกรณ์", "Equipment Liability", [
+        "ผู้ว่าจ้างต้องจัดเตรียมระบบไฟฟ้าที่เสถียร (Clean Power / UPS) บริเวณจุดควบคุม (FOH) และพื้นที่ทำงานที่ปลอดภัยจากน้ำ ความชื้น และความร้อน",
+        "หากอุปกรณ์ของผู้ให้บริการ (Mac Studio M5 Ultra และอุปกรณ์ต่อพ่วง) เสียหายจากระบบไฟฟ้าหน้างาน อุบัติเหตุจากทีมงานของผู้ว่าจ้าง หรือภัยธรรมชาติในพื้นที่จัดงาน ผู้ว่าจ้างตกลงรับผิดชอบค่าซ่อมแซมหรือชดใช้ตามมูลค่าจริง"]],
+      ["การชำระเงินและการยกเลิกงาน", "Payment & Cancellation", [
+        "มัดจำ 50%: ชำระล่วงหน้าเพื่อยืนยันคิวงานอย่างน้อย 7 วันก่อนวันเริ่มงาน (หรือก่อนวันเดินทางสำหรับงานต่างประเทศ)",
+        "ส่วนที่เหลือ 50%: ชำระภายใน 15 วัน นับจากวันที่จบงานและได้รับใบแจ้งหนี้",
+        "การยกเลิกงาน: หากยกเลิกน้อยกว่า 7 วันก่อนวันเริ่มงาน ขอสงวนสิทธิ์ไม่คืนเงินมัดจำ 50% และหากยกเลิกน้อยกว่า 48 ชั่วโมงก่อนเริ่มงาน ผู้ว่าจ้างต้องชำระค่าบริการเต็มจำนวน 100%"]],
+    ];
+  }
+
+  // ---------- The two pages ----------
+  const blank = (text) => `<span class="pp-blank">${text}</span>`;
+  const or = (value, placeholder) => (value ? esc(value) : blank(placeholder));
+
+  function pagesHTML(j) {
+    const d = j.doc, k = KINDS[d.kind], calc = rowsFor(j);
+    const invoice = d.kind === "invoice";
+    const until = FC.addDays(d.issued, FC.num(d.validDays, 15));
+    const due = j.invoiceDue || FC.addDays(d.issued, 15);
+    const half = calc.total / 2;
+    const venue = [j.venue, j.city].filter(Boolean).join(", ");
+    const me = profile;
+    const contactLine = [me.phone, me.email].filter(Boolean).map(esc).join(" | ");
+
+    const rows = calc.rows.map((r) => `
+      <tr>
+        <th scope="row"><b>${r.th}</b> <span class="pp-mute">/ ${r.en}</span><br><span class="pp-sub">${esc(r.sub)}</span></th>
+        <td>${r.qty} ${r.unit || "วัน"}</td><td>${amt(r.each)}</td><td><b>${amt(r.total)}</b></td>
+      </tr>`).join("") || `<tr><th scope="row" colspan="4" class="pp-mute">ยังไม่มีวันทำงานในงานนี้ เพิ่มวันในหน้ารายละเอียดงานก่อน</th></tr>`;
+
+    const pay = invoice ? `
+      <div class="pp-step"><i class="on">฿</i><div><b>ยอดที่ต้องชำระ : ${amt(calc.total)} บาท</b><br><span class="pp-mute">ภายใน ${thDate(due)}</span></div></div>` : `
+      <div class="pp-step"><i class="on">1</i><div><b>มัดจำ 50% : ${amt(half)} บาท</b><br><span class="pp-mute">ภายใน ${thDate(until)} เพื่อยืนยันคิวงาน</span></div></div>
+      <div class="pp-step"><i>2</i><div><b>ส่วนที่เหลือ 50% : ${amt(calc.total - half)} บาท</b><br><span class="pp-mute">ภายใน 15 วันหลังจบงานและได้รับใบแจ้งหนี้</span></div></div>`;
+
+    const page1 = `
+    <article class="a4" data-page="1">
+      <header class="pp-band">
+        <div><h1>${k.th}</h1><div class="pp-band-en">${k.en}</div></div>
+        <div class="pp-band-meta"><b>${esc(d.no)}</b><span>ออกวันที่ ${thDate(d.issued)}</span><span>${invoice ? `ครบกำหนดชำระ ${thDate(due)}` : `ยืนราคาถึง ${thDate(until)}`}</span></div>
+      </header>
+      <div class="pp-body">
+        <div class="pp-parties">
+          <div><div class="pp-lab">จาก / From</div><div class="pp-name">${or(me.name, "ชื่อ-นามสกุล ของคุณ")}</div><div>Specialist Event Video Operator &amp; Media Server Engineer</div>
+            <div class="pp-mute">กรุงเทพมหานคร, ประเทศไทย</div>${contactLine ? `<div class="pp-mute">${contactLine}</div>` : ""}${me.taxId ? `<div class="pp-mute">Tax ID ${esc(me.taxId)}</div>` : ""}</div>
+          <div><div class="pp-lab">ถึง / To</div><div class="pp-name">${or(j.client, "ชื่อลูกค้า")}</div>${d.contact ? `<div>ผู้ติดต่อ: ${esc(d.contact)}</div>` : ""}
+            ${d.address ? `<div class="pp-mute pp-pre">${esc(d.address)}</div>` : ""}${d.taxId ? `<div class="pp-mute">Tax ID ${esc(d.taxId)}</div>` : ""}</div>
+        </div>
+        <div class="pp-project">
+          <div><div class="pp-lab">ชื่องาน / Project</div><b>${or(j.title, "ชื่องาน")}</b></div>
+          <div><div class="pp-lab">สถานที่ / Venue</div><b>${venue ? esc(venue) : "–"}</b></div>
+          <div><div class="pp-lab">วันที่ปฏิบัติงาน / Dates</div><b>${dateRange(j.days)}</b></div>
+        </div>
+        <table class="pp-table">
+          <thead><tr><th scope="col">รายการ / Description</th><th scope="col">จำนวน / Qty</th><th scope="col">ราคาต่อหน่วย</th><th scope="col">รวม (THB)</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <div class="pp-money">
+          <div class="pp-pay">
+            <div class="pp-lab">การชำระเงิน / Payment</div>${pay}
+            <div class="pp-bank">${me.bank || me.account ? `<b>${esc([me.bank, me.account].filter(Boolean).join(" "))}</b><br>` : ""}${me.name ? `ชื่อบัญชี ${esc(me.name)}<br>` : ""}${me.promptpay ? `<span class="pp-mute">พร้อมเพย์ ${esc(me.promptpay)}</span>` : ""}${!me.bank && !me.account && !me.promptpay ? blank("เพิ่มบัญชีธนาคารใน Your details") : ""}</div>
+          </div>
+          <div class="pp-sum">
+            <div><span>รวมค่าบริการและอุปกรณ์ <span class="pp-mute">Subtotal</span></span><b>${amt(calc.subtotal)}</b></div>
+            ${calc.pct ? `<div><span>ภาษีหัก ณ ที่จ่าย ${whole(FC.state.rates.pct)}% <span class="pp-mute">Gross-up</span><br><span class="pp-sub">คิดจาก${pctBase()}</span></span><b>${amt(calc.pct)}</b></div>` : ""}
+            <div class="pp-total"><div>ยอดสุทธิที่ต้องชำระ / Net total payable</div><strong>฿${amt(calc.total)}</strong><div>${bahtText(calc.total)}</div></div>
+          </div>
+        </div>
+        ${calc.pct ? `<p class="pp-note">หมายเหตุ: อัตราค่าบริการเป็นยอดสุทธิหลังหักภาษี ณ ที่จ่าย ${whole(FC.state.rates.pct)}% แล้ว กรณีนิติบุคคลหัก ณ ที่จ่าย ผู้ว่าจ้างต้องออกหนังสือรับรองการหักภาษี ณ ที่จ่าย (50 ทวิ) และชำระยอดบวกเพิ่มเพื่อให้ผู้รับจ้างได้รับเงินเต็มจำนวนตามอัตราข้างต้น</p>` : ""}
+        <div class="pp-grow"></div>
+        <footer class="pp-foot"><span>เงื่อนไข การลงนามอนุมัติ${d.includeId && me.idPhoto ? " และสำเนาบัตรประชาชน" : ""} อยู่หน้าถัดไป</span><span>1 / 2</span></footer>
+      </div>
+    </article>`;
+
+    const termsHTML = terms().map(([th, en, items], i) => `
+      <section><h3><span>${i + 1}.</span> ${th} <em>(${en})</em></h3><ul>${items.map((t) => `<li>${t}</li>`).join("")}</ul></section>`).join("");
+    const idBox = d.includeId && me.idPhoto ? `
+      <div class="pp-id">
+        <div class="pp-id-photo"><img src="${me.idPhoto}" alt="ID card" /><div class="pp-wm"><div>ใช้สำหรับประกอบการเบิกจ่ายค่าบริการ<br>เอกสารเลขที่ ${esc(d.no)} เท่านั้น</div></div></div>
+        <div class="pp-id-lab">สำเนาบัตรประชาชน รับรองสำเนาถูกต้อง<br><span class="pp-mute">Copy of ID card, certified true copy</span></div>
+        <div class="pp-sign"><div></div><span>ลงชื่อ ( ${or(me.name, "ชื่อ-นามสกุล")} )</span></div>
+      </div>` : `
+      <div class="pp-id">
+        <div class="pp-id-lab">${invoice ? "ผู้ออกเอกสาร / Issued by" : "ผู้เสนอราคา / Quoted by"}</div>
+        <div class="pp-sign tall"><div></div><span>( ${or(me.name, "ชื่อ-นามสกุล")} )</span></div>
+        <div class="pp-mute">วันที่ ${thDate(d.issued)}</div>
+      </div>`;
+
+    const page2 = `
+    <article class="a4" data-page="2">
+      <header class="pp-band slim"><h2>เงื่อนไขและข้อตกลง <em>Terms &amp; Conditions</em></h2><span>${esc(d.no)}</span></header>
+      <div class="pp-body">
+        <div class="pp-terms">${termsHTML}</div>
+        <div class="pp-grow"></div>
+        <div class="pp-closing">
+          <div class="pp-accept">
+            <b>อนุมัติสั่งจ้าง / Accepted by</b>
+            <div class="pp-sign tall"><div></div><span>( ${or(d.contact, "ชื่อผู้มีอำนาจลงนาม")} )</span></div>
+            <div class="pp-lines"><span>ตำแหน่ง</span><i></i><span>วันที่</span><i></i></div>
+            <div class="pp-sub">ลงนามแล้วส่งกลับพร้อมหลักฐานการโอนมัดจำ เพื่อยืนยันคิวงาน</div>
+          </div>
+          ${idBox}
+        </div>
+        <footer class="pp-foot"><span>${[me.name, me.phone, me.email].filter(Boolean).map(esc).join(" | ") || "&nbsp;"}</span><span>2 / 2</span></footer>
+      </div>
+    </article>`;
+    return page1 + page2;
+  }
+
+  // ---------- Preview ----------
+  function fitPreview() {
+    const room = preview.clientWidth - 24;
+    const scale = Math.min(1, room / PAGE_W);
+    for (const wrap of preview.querySelectorAll(".a4-wrap")) {
+      wrap.style.width = `${PAGE_W * scale}px`;
+      wrap.style.height = `${PAGE_H * scale}px`;
+      wrap.firstElementChild.style.transform = `scale(${scale})`;
+    }
+  }
+  function renderPaper() {
+    if (!job) return;
+    const d = job.doc, k = KINDS[d.kind];
+    $("#paperTitle").textContent = `${k.en} ${d.no}`;
+    const c = FC.jobCalc(job);
+    const n = new Set(job.days.map((x) => x.date)).size;
+    $("#paperSync").innerHTML = `Filled in from the job: ${esc(job.title || "Untitled")}, ${n} day${n === 1 ? "" : "s"}, ${esc((FC.PACKAGES[job.package] || "").toLowerCase())}, ${FC.money(c.total)}. Change days or rates in the job and this document follows. <button type="button" class="link-btn" id="paperEditJob">Open the job</button>`;
+    $("#validLabel").firstChild.textContent = d.kind === "invoice" ? "Payment due " : "Valid for (days) ";
+    const v = form.elements.validDays;
+    if (d.kind === "invoice") { v.type = "date"; v.value = job.invoiceDue || FC.addDays(d.issued, 15); }
+    else { v.type = "number"; v.value = d.validDays; }
+    $("#idRemove").hidden = !profile.idPhoto;
+    const tmp = document.createElement("div");
+    tmp.innerHTML = pagesHTML(job);
+    preview.replaceChildren(...[...tmp.children].map((page) => {
+      const wrap = document.createElement("div");
+      wrap.className = "a4-wrap";
+      wrap.append(page);
+      return wrap;
+    }));
+    fitPreview();
+    queueBuild();
+  }
+
+  function fillForm() {
+    const d = job.doc, f = form.elements;
+    f.kind.value = d.kind; f.no.value = d.no; f.issued.value = d.issued;
+    f.clientName.value = job.client || ""; f.contact.value = d.contact; f.taxId.value = d.taxId; f.address.value = d.address;
+    f.includeId.checked = !!d.includeId;
+    for (const key of ["name", "phone", "email", "taxId", "bank", "account", "promptpay"]) f[`p_${key}`].value = profile[key] || "";
+    $("#profileBox").open = !profile.name;
+  }
+
+  function onInput(e) {
+    const d = job.doc, f = form.elements, t = e.target;
+    if (!t.name) return;
+    if (t.name.startsWith("p_")) { profile[t.name.slice(2)] = t.value.trim(); saveProfile(); }
+    else if (t.name === "kind") {
+      d.kind = t.value;
+      d.nos[d.kind] ||= nextNumber(d.kind, FC.parseISO(d.issued).getFullYear());
+      d.no = d.nos[d.kind];
+      f.no.value = d.no;
+    } else if (t.name === "no") { d.no = d.nos[d.kind] = t.value.trim() || d.no; }
+    else if (t.name === "issued") { if (t.value) d.issued = t.value; }
+    else if (t.name === "validDays") {
+      if (d.kind === "invoice") { if (t.value !== job.invoiceDue) { job.invoiceDue = t.value; FC.markDirty(job); FC.syncSoon(); } }
+      else d.validDays = Math.max(1, FC.num(t.value, 15));
+    } else if (t.name === "clientName") { job.client = t.value.trim(); FC.markDirty(job); FC.syncSoon(); }
+    else if (t.name === "includeId") d.includeId = t.checked;
+    else d[t.name] = t.value.trim();
+    FC.save();
+    renderPaper();
+  }
+
+  // ID card photo: shrink it, keep it in this browser only
+  function readIdPhoto(file) {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, 1200 / img.naturalWidth);
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(img.naturalWidth * scale); cv.height = Math.round(img.naturalHeight * scale);
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url);
+      profile.idPhoto = cv.toDataURL("image/jpeg", 0.85);
+      if (!saveProfile()) delete profile.idPhoto;
+      renderPaper();
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); FC.toast("That file could not be read as a photo."); };
+    img.src = url;
+  }
+
+  // ---------- PDF ----------
+  let h2cLoading = null;
+  const loadH2C = () => window.html2canvas ? Promise.resolve() : (h2cLoading ||= new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = "vendor/html2canvas.min.js";
+    s.onload = ok;
+    s.onerror = () => { h2cLoading = null; fail(new Error("load")); };
+    document.head.append(s);
+  }));
+
+  function pdfFromJpegs(pages, title) {
+    const enc = new TextEncoder();
+    const chunks = [], offsets = [];
+    let size = 0;
+    const put = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; chunks.push(b); size += b.length; };
+    const obj = (n, body) => { offsets[n] = size; put(`${n} 0 obj\n${body}\nendobj\n`); };
+    put("%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n");
+    const W = 595.28, H = 841.89;
+    const kids = pages.map((_, i) => `${3 + i * 3} 0 R`).join(" ");
+    obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    obj(2, `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
+    pages.forEach((p, i) => {
+      const page = 3 + i * 3, content = page + 1, image = page + 2;
+      const stream = `q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q`;
+      obj(page, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 ${image} 0 R >> >> /Contents ${content} 0 R >>`);
+      obj(content, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+      offsets[image] = size;
+      put(`${image} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`);
+      put(p.bytes);
+      put("\nendstream\nendobj\n");
+    });
+    const info = 3 + pages.length * 3;
+    const hex = [...title].map((ch) => ch.charCodeAt(0).toString(16).padStart(4, "0")).join("");
+    obj(info, `<< /Title <FEFF${hex}> /Producer (Show Calendar) >>`);
+    const xref = size;
+    put(`xref\n0 ${info + 1}\n0000000000 65535 f \n`);
+    for (let n = 1; n <= info; n++) put(`${String(offsets[n]).padStart(10, "0")} 00000 n \n`);
+    put(`trailer\n<< /Size ${info + 1} /Root 1 0 R /Info ${info} 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(chunks, { type: "application/pdf" });
+  }
+
+  const fileName = () => `${job.doc.no} ${job.title || "job"}`.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() + ".pdf";
+
+  async function buildPdf() {
+    await loadH2C();
+    if (document.fonts?.ready) await document.fonts.ready;
+    const stage = document.createElement("div");
+    stage.className = "paper-stage";
+    stage.innerHTML = pagesHTML(job);
+    document.body.append(stage);
+    try {
+      await Promise.all([...stage.querySelectorAll("img")].map((im) => im.decode?.().catch(() => {})));
+      const pages = [];
+      for (const el of stage.children) {
+        const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: "#ffffff", logging: false, width: PAGE_W, height: PAGE_H, windowWidth: PAGE_W });
+        const bin = atob(canvas.toDataURL("image/jpeg", 0.92).split(",")[1]);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        pages.push({ bytes, w: canvas.width, h: canvas.height });
+      }
+      return new File([pdfFromJpegs(pages, `${KINDS[job.doc.kind].en} ${job.doc.no}`)], fileName(), { type: "application/pdf" });
+    } finally { stage.remove(); }
+  }
+
+  // Build ahead of time so Share and Save answer the tap straight away
+  function queueBuild() {
+    built = null;
+    clearTimeout(buildTimer);
+    const seq = ++buildSeq;
+    status.textContent = "Preparing PDF";
+    buildTimer = setTimeout(() => {
+      const p = buildPdf();
+      built = { promise: p, file: null };
+      const mine = built;
+      p.then((file) => { mine.file = file; if (seq === buildSeq) status.textContent = "PDF ready"; })
+        .catch(() => { if (seq === buildSeq) { built = null; status.textContent = "The PDF could not be made. Use Print instead."; } });
+    }, 500);
+  }
+  async function getPdf() {
+    if (!built) { clearTimeout(buildTimer); const p = buildPdf(); built = { promise: p, file: null }; const mine = built; p.then((f) => { mine.file = f; status.textContent = "PDF ready"; }, () => {}); }
+    return built.file || built.promise;
+  }
+  function savePdf(file) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+  async function onSave() {
+    try { const file = await getPdf(); savePdf(file); FC.toast(`Saved ${file.name}`); }
+    catch { FC.toast("The PDF could not be made. Use Print and choose Save as PDF."); }
+  }
+  async function onShare() {
+    let file;
+    try { file = await getPdf(); }
+    catch { FC.toast("The PDF could not be made. Use Print and choose Save as PDF."); return; }
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: file.name.replace(/\.pdf$/, "") }); }
+      catch (err) {
+        if (err.name === "AbortError") return;
+        if (err.name === "NotAllowedError") { FC.toast("The PDF is ready. Tap Share PDF once more."); return; }
+        savePdf(file); FC.toast("Sharing is not available here, so the PDF was saved instead.");
+      }
+    } else { savePdf(file); FC.toast("This browser cannot share files, so the PDF was saved instead."); }
+  }
+  function onPrint() {
+    const stage = document.createElement("div");
+    stage.id = "printStage";
+    stage.innerHTML = pagesHTML(job);
+    document.body.append(stage);
+    document.documentElement.classList.add("printing");
+    const done = () => { document.documentElement.classList.remove("printing"); stage.remove(); removeEventListener("afterprint", done); };
+    addEventListener("afterprint", done);
+    window.print();
+  }
+
+  // ---------- Open and close ----------
+  function open(id) {
+    job = FC.state.jobs.find((x) => x.id === id);
+    if (!job) return;
+    profile = loadProfile();
+    ensureDoc(job);
+    FC.save();
+    fillForm();
+    dialog.showModal();
+    renderPaper();
+  }
+  function close() {
+    clearTimeout(buildTimer); buildSeq++;
+    const id = job?.id;
+    dialog.close();
+    job = null; built = null;
+    FC.render();
+    return id;
+  }
+
+  form.addEventListener("input", onInput);
+  form.addEventListener("submit", (e) => e.preventDefault());
+  form.addEventListener("click", (e) => { if (e.target.id === "paperEditJob") { const id = close(); FC.openJob(id); } });
+  $("#idFile").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) readIdPhoto(f); });
+  $("#idRemove").addEventListener("click", () => { delete profile.idPhoto; saveProfile(); renderPaper(); });
+  $("#paperClose").addEventListener("click", close);
+  dialog.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  $("#paperSave").addEventListener("click", onSave);
+  $("#paperShare").addEventListener("click", onShare);
+  $("#paperPrint").addEventListener("click", onPrint);
+  addEventListener("resize", () => { if (dialog.open) fitPreview(); });
+
+  window.FCPaper = { open, bahtText, pagesHTML: (j) => pagesHTML(j) };
+})();

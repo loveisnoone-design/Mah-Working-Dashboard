@@ -12,8 +12,9 @@
   <script>document.documentElement.dataset.look = localStorage.getItem("show-calendar-look") === "a" ? "a" : "b";</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="paper.css" />
 </head>
 <body>
   <div class="app">
@@ -364,5 +365,68 @@
   <script src="app.js"></script>
   <script src="gcal.js"></script>
   <script src="glass.js"></script>
+  <!-- Paperwork: quotation or invoice built from the job -->
+  <dialog id="paperDialog" class="dialog paper-dialog">
+    <div class="paper-shell">
+      <header class="paper-bar">
+        <h3 id="paperTitle">Paperwork</h3>
+        <button type="button" class="icon-btn" id="paperClose" aria-label="Close">×</button>
+      </header>
+      <div class="paper-body">
+        <form class="paper-form" id="paperForm" autocomplete="off">
+          <p class="paper-sync" id="paperSync"></p>
+          <div class="form-grid">
+            <label>Document
+              <select name="kind"><option value="quote">Quotation</option><option value="invoice">Invoice</option></select>
+            </label>
+            <label>Number <input name="no" /></label>
+            <label>Issued <input type="date" name="issued" /></label>
+            <label id="validLabel">Valid for (days) <input type="number" name="validDays" min="1" step="1" inputmode="numeric" /></label>
+          </div>
+          <details open>
+            <summary>Client</summary>
+            <div class="form-grid">
+              <label class="span-2">Company or name <input name="clientName" /></label>
+              <label>Contact person <input name="contact" /></label>
+              <label>Tax ID <input name="taxId" inputmode="numeric" /></label>
+              <label class="span-2">Address <textarea name="address" rows="2"></textarea></label>
+            </div>
+          </details>
+          <details id="profileBox">
+            <summary>Your details, saved on this device only</summary>
+            <div class="form-grid">
+              <label class="span-2">Name or company <input name="p_name" /></label>
+              <label>Phone <input name="p_phone" type="tel" /></label>
+              <label>Email <input name="p_email" type="email" /></label>
+              <label>Tax ID <input name="p_taxId" inputmode="numeric" /></label>
+              <label>Bank <input name="p_bank" /></label>
+              <label>Account number <input name="p_account" inputmode="numeric" /></label>
+              <label>PromptPay number <input name="p_promptpay" inputmode="numeric" /></label>
+            </div>
+            <div class="id-row">
+              <div>
+                <b>ID card photo</b>
+                <p class="note">Printed on page 2 with a watermark naming this document. It stays in this browser and is never sent to Google or put in a backup file.</p>
+              </div>
+              <div class="id-actions">
+                <label class="btn ghost" for="idFile">Choose photo</label>
+                <input type="file" id="idFile" accept="image/*" hidden />
+                <button type="button" class="btn ghost danger" id="idRemove" hidden>Remove photo</button>
+              </div>
+            </div>
+            <label class="check"><input type="checkbox" name="includeId" /> Include the ID card copy on this document</label>
+          </details>
+        </form>
+        <div class="paper-preview" id="paperPreview" aria-label="Document preview"></div>
+      </div>
+      <footer class="paper-actions">
+        <span class="paper-status" id="paperStatus" role="status"></span>
+        <button type="button" class="btn ghost" id="paperPrint">Print</button>
+        <button type="button" class="btn ghost" id="paperSave">Save PDF</button>
+        <button type="button" class="btn primary" id="paperShare">Share PDF</button>
+      </footer>
+    </div>
+  </dialog>
+  <script src="paper.js"></script>
 </body>
 </html>
