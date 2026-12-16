@@ -392,7 +392,11 @@
       const when = n === 0 ? "Today" : n === 1 ? "Tomorrow" : fmtDay(d.date);
       const where = [j.venue, j.city].filter(Boolean).join(", ");
       const bits = [DAY_TYPES[d.type], d.call ? `call ${d.call}` : "", where].filter(Boolean).join(", ");
-      list.appendChild(listItem(`${statusDot(j)}${esc(j.title)}`, esc(bits), esc(when), n <= 1 ? "soon" : "", () => openJob(j.id)));
+      const dt = parseISO(d.date);
+      const li = listItem(`${statusDot(j)}${esc(j.title)}`, esc(bits), esc(n === 0 ? "Today" : n === 1 ? "Tomorrow" : ""), n <= 1 ? "soon" : "", () => openJob(j.id));
+      li.querySelector(".item").classList.add("dated");
+      li.querySelector(".item").insertAdjacentHTML("afterbegin", `<span class="date-tile${n <= 1 ? " soon" : ""}" aria-label="${esc(when)}"><i>${dt.toLocaleDateString("en-GB", { month: "short" })}</i><b>${dt.getDate()}</b><i>${dt.toLocaleDateString("en-GB", { weekday: "short" })}</i></span>`);
+      list.appendChild(li);
     }
   }
 

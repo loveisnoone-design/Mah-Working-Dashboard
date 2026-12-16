@@ -969,3 +969,23 @@ form.viewing .dialog-head { margin-bottom: -34px; justify-content: flex-end; }
 .view-actions .btn { min-height: 50px; width: 100%; justify-content: center; }
 @media (min-width: 641px) { .view-actions { grid-auto-flow: column; grid-auto-columns: 1fr; } }
 .view-rows a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+
+/* ---------- Coming up: date tiles ---------- */
+.item.dated { grid-template-columns: 46px minmax(0, 1fr) auto; column-gap: 12px; }
+.item.dated .item-title, .item.dated .item-sub { grid-column: 2; }
+.item.dated .item-side { grid-column: 3; }
+.date-tile { grid-row: 1 / span 2; grid-column: 1; align-self: center; display: grid; justify-items: center; padding: 5px 0 4px; border-radius: 13px; background: rgba(255, 255, 255, .62); border: 1px solid var(--edge); line-height: 1.1; }
+.date-tile i { font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--muted); }
+.date-tile b { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+.date-tile.soon { background: linear-gradient(180deg, #D0604A, #AC3C2A); border-color: transparent; color: #fff; }
+.date-tile.soon i { color: rgba(255, 255, 255, .85); }
+
+/* ---------- Desktop: the job card slides in as a side panel, the calendar stays in view ---------- */
+@media (min-width: 981px) {
+  #jobDialog { margin: 12px 12px 12px auto; height: calc(100dvh - 24px); max-height: none; width: min(520px, 42vw); border-radius: 30px; }
+  #jobDialog[open] { animation: panel-in .55s var(--spring); }
+  #jobDialog::backdrop { background: rgba(40, 22, 15, .14); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  @keyframes panel-in { from { opacity: 0; transform: translateX(60px) scale(.98); } }
+  #jobDialog .form-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 981px) and (prefers-reduced-motion: reduce) { #jobDialog[open] { animation: none; } }
