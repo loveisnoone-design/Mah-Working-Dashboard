@@ -80,3 +80,4 @@ Keyboard: `←` / `→` change month, `n` starts a new job.
 - **Demo A** is kept in the `demo-a/` folder: warm glass look, phone home with brief and month calendar, glass sheets, read-first job card, desktop side panel. Open `demo-a/index.html` to use it. It shares your saved jobs with the main app.
 - **Demo B** is kept in the `demo-b/` folder: dusk look, countdown to the next call, job pass, day list with a Month switch. Open `demo-b/index.html` to use it. It shares your saved jobs with the main app.
 - The main app holds both: open **More** (or the bottom of the right column on desktop) and use **Look** to switch between Demo A and Demo B.
+- The main app holds both: open **More** (or the bottom of the right column on desktop) and use **Look** to switch between Demo A and Demo B.
