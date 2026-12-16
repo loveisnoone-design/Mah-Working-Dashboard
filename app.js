@@ -589,7 +589,6 @@
     original = id ? state.jobs.find((j) => j.id === id) : null;
     if (id && !original) return;
     draft = structuredClone(original || preset || blankJob(date));
-    $("#jobDialogTitle").textContent = original ? "Job card" : "New job";
     $("#deleteJob").hidden = !original;
     $("#icsJob").hidden = !original;
     for (const k of ["title", "client", "venue", "city", "status", "holdUntil", "invoiceDue", "package", "customRate", "transport", "travel", "tech", "notes"]) {
@@ -611,9 +610,85 @@
         : original.gDirty ? "Changes are waiting to sync to Google Calendar."
         : original.days.some((d) => d.gid) ? "In sync with Google Calendar." : "Not in Google Calendar yet.";
     }
-    jobDialog.showModal();
+    jobForm.classList.toggle("viewing", !!original && !preset);
+    renderJobView();
+    if (!jobDialog.open) jobDialog.showModal();
+    jobDialog.querySelector(".dialog-inner").scrollTop = 0; jobDialog.scrollTop = 0;
     if (!original) jobForm.elements.title.focus();
   }
+
+  // A saved job opens as a card to read: what, when, where, who, how much, and the next step.
+  const ICONS = {
+    when: '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/>',
+    where: '<path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+    who: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+    note: '<rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 9h6M9 13h6M9 17h3"/>',
+  };
+  const icon = (k) => `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
+  function renderJobView() {
+    const box = $("#jobView");
+    const viewing = jobForm.classList.contains("viewing");
+    box.hidden = !viewing;
+    $("#jobDialogTitle").textContent = viewing ? "" : original ? "Edit job" : "New job";
+    if (!viewing) { box.innerHTML = ""; return; }
+    const j = original;
+    const days = [...j.days].sort(byDate);
+    const { lines, total } = jobCalc(j);
+    const lastDay = days.at(-1)?.date;
+    const next = isHold(j) ? ["confirmed", "Confirm this job"]
+      : j.status === "confirmed" && lastDay && lastDay < todayISO() ? ["invoiced", "Mark as invoiced"]
+      : j.status === "invoiced" ? ["paid", "Mark as paid"] : null;
+    const row = (k, main, sub, action) => `<li>${icon(k)}<div><b>${main}</b>${sub ? `<span>${sub}</span>` : ""}</div>${action || ""}</li>`;
+    const place = [j.venue, j.city].filter(Boolean).join(", ");
+    const dayRows = days.map((d) => {
+      const h = dayHours(d);
+      const time = d.call ? `Call ${d.call}${d.wrap ? `, wrap ${d.wrap}` : ""}${h != null ? ` (${+h.toFixed(1)} hr)` : ""}` : "Standard day";
+      return row("when", esc(fmtLong(d.date)), `${esc(DAY_TYPES[d.type])}. ${time}${d.playback ? ". Playback system" : ""}`);
+    }).join("");
+    const contacts = (j.contacts || []).filter((c) => c.name || c.phone).map((c) =>
+      row("who", esc(c.name || c.phone), esc([c.role, c.name ? c.phone : ""].filter(Boolean).join(", ")),
+        c.phone ? `<a class="btn ghost small" href="tel:${esc(c.phone.replace(/[^+\d]/g, ""))}">Call</a>` : "")).join("");
+    const extra = [["Travel and hotel", j.travel], ["Tech spec", j.tech], ["Notes", j.notes]].filter(([, v]) => v && v.trim())
+      .map(([t, v]) => row("note", t, esc(v).replace(/\n/g, "<br>"))).join("");
+    const packed = j.kit.filter((k) => k.out).length;
+    box.innerHTML = `
+      <span class="brief-status view-status s-${j.status}">${esc(STATUS[j.status])}</span>
+      <h3 class="view-title">${esc(j.title)}</h3>
+      ${j.client ? `<p class="view-client">${esc(j.client)}</p>` : ""}
+      <ul class="view-rows">
+        ${dayRows}
+        ${place ? row("where", esc(place), "", `<a class="btn ghost small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}">Map</a>`) : ""}
+        ${contacts}
+      </ul>
+      <div class="view-fee">
+        <p class="view-fee-label">${j.status === "paid" ? "Paid" : isHold(j) ? "Fee if confirmed" : "Fee"}</p>
+        <p class="view-fee-total">${money(total)}</p>
+        <details><summary>How it adds up</summary><dl class="fee-lines">${lines.map((l) => `<dt>${esc(l.label)}</dt><dd>${money(l.amount)}</dd>`).join("")}</dl></details>
+      </div>
+      ${j.kit.length ? `<div class="view-kit"><h4>Packing list <span>${packed} of ${j.kit.length} packed</span></h4>
+        ${j.kit.map((k, i) => `<label><input type="checkbox" data-pack="${i}"${k.out ? " checked" : ""} />${esc(k.name)}</label>`).join("")}</div>` : ""}
+      ${extra ? `<ul class="view-rows">${extra}</ul>` : ""}
+      <div class="view-actions">
+        ${next ? `<button type="button" class="btn primary" data-next="${next[0]}">${next[1]}</button>` : ""}
+        <button type="button" class="btn ghost" data-edit>Edit details</button>
+      </div>`;
+  }
+  $("#jobView").addEventListener("click", (e) => {
+    if (e.target.closest("[data-edit]")) { jobForm.classList.remove("viewing"); renderJobView(); return; }
+    const next = e.target.closest("[data-next]");
+    if (!next || !original) return;
+    original.status = next.dataset.next;
+    if (original.status === "invoiced" && !original.invoiceDue) original.invoiceDue = addDays(todayISO(), 30);
+    markDirty(original); save(); render(); syncSoon();
+    toast(`${original.title}: ${STATUS[original.status].toLowerCase()}`, original.status === "invoiced" ? `Payment due ${fmtDay(original.invoiceDue)}.` : "");
+    openJob(original.id);
+  });
+  $("#jobView").addEventListener("change", (e) => {
+    const i = e.target.dataset.pack;
+    if (i == null || !original) return;
+    original.kit[i].out = draft.kit[i].out = e.target.checked;
+    save(); render(); renderKit(); renderJobView();
+  });
 
   // Keep the draft in step with the form
   jobForm.addEventListener("input", (e) => {
