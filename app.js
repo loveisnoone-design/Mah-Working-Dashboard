@@ -456,6 +456,12 @@
     if (contact) lines.push(["phone", `<b>${esc(contact.role)}:</b> ${esc(contact.name || contact.phone)}${contact.name && contact.phone ? `, ${esc(contact.phone)}` : ""}.`]);
     if (todays.length > 1 || next.filter((x) => x.d.date === d.date).length > 1) lines.push(["alert", `<b>More than one job</b> is on this day. Check the list below.`]);
     const call = contact && contact.phone ? `<a class="btn dark" href="tel:${esc(contact.phone.replace(/[^+\d]/g, ""))}">Call ${esc(contact.name || contact.role)}</a>` : "";
+    if (look() === "a") {
+      card.innerHTML = `
+        <div class="brief-head"><span class="brief-title">${esc(j.title)}, ${esc(when)}</span><span class="brief-status s-${j.status}">${esc(STATUS[j.status] || j.status)}</span></div>
+        <ul class="brief-lines">${lines.map(([i, t]) => `<li>${briefIcon(i)}<span>${t}</span></li>`).join("")}</ul>
+        <div class="brief-actions"><button type="button" class="btn primary" data-brief="open">Open job card</button>${call}</div>`;
+    } else {
     // The job as a pass: what it is on top, the numbers you check on the day below the tear line.
     const jobDays = [...j.days].sort(byDate);
     const span = jobDays.length > 1 ? `${jobDays.length} days, ${fmtDay(jobDays[0].date)} to ${fmtDay(jobDays.at(-1).date)}` : fmtLong(d.date);
@@ -476,10 +482,25 @@
         </div>
         <div class="pass-foot"><b class="pass-fee">${money(jobCalc(j).total)}</b><div class="brief-actions">${call}<button type="button" class="btn primary" data-brief="open">Open job card</button></div></div>
       </div>`;
+    }
     nextCall = { call: d.call ? new Date(`${d.date}T${d.call}:00`) : null, end: endOf(d), date: d.date, where: j.venue || j.city || "" };
     renderCountdown();
     card.querySelector("[data-brief]").addEventListener("click", () => openJob(j.id));
   }
+
+  // Two looks in one app: A is warm glass with the brief and month grid, B is dusk with countdown, pass and day list.
+  const LOOK_KEY = "show-calendar-look";
+  function look() { return document.documentElement.dataset.look === "a" ? "a" : "b"; }
+  function applyLook() {
+    $$("#lookSwitch button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.look === look())));
+    document.querySelector('meta[name="theme-color"]').content = look() === "a" ? "#C4AC9B" : "#1F1620";
+  }
+  $("#lookSwitch").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-look]"); if (!b) return;
+    document.documentElement.dataset.look = b.dataset.look; localStorage.setItem(LOOK_KEY, b.dataset.look);
+    applyLook(); render(); dispatchEvent(new Event("resize"));
+  });
+  applyLook();
 
   // Countdown to the next call, or to wrap once the job has started.
   let nextCall = null;
@@ -550,7 +571,7 @@
     if (head && b.classList.contains("has")) head.scrollIntoView({ behavior: "smooth", block: "start" }); else openDay(b.dataset.date);
   });
   function applyView() {
-    const month = localStorage.getItem(VIEW_KEY) === "month";
+    const month = look() === "a" || localStorage.getItem(VIEW_KEY) === "month";
     $("#calendarSection").classList.toggle("as-agenda", !month);
     const t = $("#viewToggle"); t.textContent = month ? "List" : "Month"; t.setAttribute("aria-label", month ? "Show the day list" : "Show the month grid");
   }

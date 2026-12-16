@@ -9,6 +9,7 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icon.svg" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <script>document.documentElement.dataset.look = localStorage.getItem("show-calendar-look") === "a" ? "a" : "b";</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -102,6 +103,12 @@
         </section>
 
         <section class="panel data" id="dataPanel">
+          <div class="look-row"><h2>Look</h2>
+            <div class="look-switch" id="lookSwitch" role="group" aria-label="Look">
+              <button type="button" data-look="a">Demo A, warm</button>
+              <button type="button" data-look="b">Demo B, dusk</button>
+            </div>
+          </div>
           <button class="link-btn" id="exportBtn">Export backup</button>
           <label class="link-btn">Import backup<input type="file" id="importInput" accept="application/json" hidden /></label>
         </section>
