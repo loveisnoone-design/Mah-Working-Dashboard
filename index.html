@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Freelance Calendar</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="month-nav">
+        <h1 id="monthTitle" class="month-title"></h1>
+        <div class="nav-buttons">
+          <button class="icon-btn" id="prevMonth" aria-label="Previous month">‹</button>
+          <button class="btn ghost" id="todayBtn">Today</button>
+          <button class="icon-btn" id="nextMonth" aria-label="Next month">›</button>
+        </div>
+      </div>
+      <button class="btn primary" id="newGigBtn">New gig</button>
+    </header>
+
+    <main class="layout">
+      <section class="calendar" aria-label="Month calendar">
+        <div class="weekdays" aria-hidden="true">
+          <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+        </div>
+        <div class="grid" id="grid"></div>
+        <p class="legend">
+          <span class="lg lg-busy"></span> Busy
+          <span class="lg lg-off"></span> Day off
+          <span class="lg lg-due">⚑</span> Deadline
+          <span class="hint">Click a day to see its gigs or set availability.</span>
+        </p>
+      </section>
+
+      <aside class="ledger">
+        <section class="panel money">
+          <h2 id="moneyTitle">This month</h2>
+          <div class="money-total" id="moneyTotal"></div>
+          <dl class="money-rows" id="moneyRows"></dl>
+        </section>
+
+        <section class="panel">
+          <h2>Coming up</h2>
+          <ul class="list" id="deadlineList"></ul>
+        </section>
+
+        <section class="panel">
+          <h2>Invoices to chase</h2>
+          <ul class="list" id="invoiceList"></ul>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Clients</h2>
+            <button class="link-btn" id="newClientBtn">Add client</button>
+          </div>
+          <ul class="list clients" id="clientList"></ul>
+        </section>
+
+        <section class="panel data">
+          <button class="link-btn" id="exportBtn">Export backup</button>
+          <label class="link-btn">Import backup<input type="file" id="importInput" accept="application/json" hidden /></label>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Day dialog -->
+  <dialog id="dayDialog" class="dialog">
+    <form method="dialog" class="dialog-inner">
+      <div class="dialog-head">
+        <h3 id="dayTitle"></h3>
+        <button class="icon-btn" value="close" aria-label="Close">×</button>
+      </div>
+      <fieldset class="avail">
+        <legend>Availability</legend>
+        <label><input type="radio" name="avail" value="" /> Available</label>
+        <label><input type="radio" name="avail" value="busy" /> Busy</label>
+        <label><input type="radio" name="avail" value="off" /> Day off</label>
+      </fieldset>
+      <ul class="list day-gigs" id="dayGigs"></ul>
+      <div class="dialog-actions">
+        <button type="button" class="btn primary" id="dayAddGig">Add gig on this day</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Gig dialog -->
+  <dialog id="gigDialog" class="dialog">
+    <form class="dialog-inner" id="gigForm">
+      <div class="dialog-head">
+        <h3 id="gigDialogTitle">New gig</h3>
+        <button type="button" class="icon-btn" data-close aria-label="Close">×</button>
+      </div>
+      <div class="form-grid">
+        <label class="span-2">What's the job?
+          <input name="title" required placeholder="Logo refresh, product shoot…" />
+        </label>
+        <label class="span-2">Client
+          <select name="clientId" id="gigClient"></select>
+        </label>
+        <label>Date
+          <input type="date" name="date" required />
+        </label>
+        <label>Deadline
+          <input type="date" name="deadline" />
+        </label>
+        <label>Start
+          <input type="time" name="start" />
+        </label>
+        <label>End
+          <input type="time" name="end" />
+        </label>
+        <label>Rate type
+          <select name="rateType">
+            <option value="hourly">Hourly</option>
+            <option value="flat">Flat fee</option>
+          </select>
+        </label>
+        <label>Rate
+          <input type="number" name="rate" min="0" step="0.01" placeholder="0" />
+        </label>
+        <label>Hours worked
+          <input type="number" name="hours" min="0" step="0.25" placeholder="From start/end if empty" />
+        </label>
+        <label>Invoice
+          <select name="invoice">
+            <option value="none">Not invoiced</option>
+            <option value="sent">Sent, awaiting payment</option>
+            <option value="paid">Paid</option>
+          </select>
+        </label>
+        <label class="span-2">Invoice due
+          <input type="date" name="invoiceDue" />
+        </label>
+        <label class="span-2">Notes
+          <textarea name="notes" rows="2"></textarea>
+        </label>
+      </div>
+      <p class="gig-value" id="gigValue"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn danger ghost" id="deleteGig">Delete gig</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-close>Cancel</button>
+        <button type="submit" class="btn primary">Save gig</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Client dialog -->
+  <dialog id="clientDialog" class="dialog small">
+    <form class="dialog-inner" id="clientForm">
+      <div class="dialog-head">
+        <h3 id="clientDialogTitle">New client</h3>
+        <button type="button" class="icon-btn" data-close aria-label="Close">×</button>
+      </div>
+      <div class="form-grid">
+        <label class="span-2">Name
+          <input name="name" required />
+        </label>
+        <label>Usual hourly rate
+          <input type="number" name="rate" min="0" step="0.01" />
+        </label>
+        <label>Color
+          <input type="color" name="color" value="#3E6FD8" />
+        </label>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn danger ghost" id="deleteClient">Delete client</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-close>Cancel</button>
+        <button type="submit" class="btn primary">Save client</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
