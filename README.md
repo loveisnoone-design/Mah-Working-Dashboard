@@ -74,3 +74,7 @@ Click **Connect Google Calendar** and follow the steps in the dialog to create a
 - Google sign-in lasts an hour. After that, the first click on the page renews it.
 
 Keyboard: `←` / `→` change month, `n` starts a new job.
+
+## Saved versions
+
+- **Demo A** is kept in the `demo-a/` folder: warm glass look, phone home with brief and month calendar, glass sheets, read-first job card, desktop side panel. Open `demo-a/index.html` to use it. It shares your saved jobs with the main app.
