@@ -650,10 +650,10 @@ code { background: rgba(255, 255, 255, .6); }
   .tab.on { font-weight: 700; }
   .tab:active { transform: scale(.9); }
   .tab-pill {
-    position: absolute; left: 0; top: 7px; height: 50px; width: 0; border-radius: 999px;
+    position: absolute; left: 0; top: 0; height: 50px; width: 0; border-radius: 999px;
     background: rgba(255, 255, 255, .7);
     box-shadow: inset 0 1px 0 #fff, 0 4px 12px rgba(140, 50, 20, .18);
-    transition: transform .55s var(--spring), width .55s var(--spring);
+    transition: transform .55s var(--spring), width .55s var(--spring), height .55s var(--spring);
   }
   .tab-add {
     position: relative; z-index: 1; flex: none; width: 54px; height: 54px; margin: 0 4px; border-radius: 50%; cursor: pointer;
@@ -725,3 +725,81 @@ code { background: rgba(255, 255, 255, .6); }
 .dialog::backdrop { background: rgba(40, 22, 15, .35); }
 .dialog { box-shadow: inset 0 1px 0 #fff, 0 30px 70px rgba(50, 25, 15, .4); }
 .btn.primary:focus-visible, .tab-add:focus-visible { outline-color: #fff; box-shadow: 0 0 0 4px #1E1513; }
+
+/* ---------- Month numbers as cards (wide screens) ---------- */
+.stats { display: none; }
+.stat { border-radius: 24px; padding: 18px 20px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.stat h3 { margin: 0; font-size: 14px; font-weight: 500; color: var(--muted); }
+.stat-value { margin: 6px 0 0; font-size: clamp(24px, 2.3vw, 34px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stat-sub { margin: 0; font-size: 13px; color: var(--muted); }
+.stat.hero { background: linear-gradient(135deg, rgba(202, 84, 62, .94), rgba(172, 60, 42, .93)); border-color: rgba(255, 255, 255, .45); color: #fff; }
+.stat.hero h3, .stat.hero .stat-sub { color: #FFE8E1; }
+
+/* ---------- Desktop: side rail, hero row, number cards, calendar with a working column ---------- */
+@media (min-width: 981px) {
+  .app {
+    max-width: 1480px; padding: 32px 32px 56px 124px;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(320px, 380px); gap: 20px;
+    grid-template-areas:
+      "greet  greet  act"
+      "hero   hero   todo"
+      "stats  stats  stats"
+      "month  month  coming"
+      "cal    cal    coming"
+      "cal    cal    remind"
+      "gcal   gcal   data";
+    align-items: stretch;
+  }
+  .brief, .topbar, .layout, .ledger { display: contents; }
+  .brief-text { grid-area: greet; align-self: end; }
+  .brief-headline { font-size: clamp(32px, 3.2vw, 46px); }
+  .top-actions { grid-area: act; align-self: end; justify-content: flex-end; }
+  .brief-card { grid-area: hero; padding: 26px 28px; gap: 18px; justify-content: space-between; }
+  .brief-title { font-size: 24px; letter-spacing: -0.01em; }
+  .brief-lines { font-size: 17px; line-height: 1.45; gap: 18px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+  #todoPanel { grid-area: todo; }
+  .stats { grid-area: stats; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+  .stats { animation: rise .7s var(--spring) .16s backwards; }
+  .panel.money { display: none; }
+  .month-nav { grid-area: month; align-self: end; margin-top: 8px; }
+  .calendar { grid-area: cal; display: flex; flex-direction: column; padding: 20px; }
+  .calendar .grid { flex: 1; grid-auto-rows: minmax(104px, 1fr); }
+  #comingPanel { grid-area: coming; }
+  #remindPanel { grid-area: remind; }
+  .panel.gcal { grid-area: gcal; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 20px; }
+  .panel.gcal .panel-head { display: contents; }
+  .panel.gcal h2, .panel.gcal .panel-status { margin: 0; }
+  .panel.gcal .link-btn { grid-column: 3; grid-row: 1; }
+  .panel.gcal .panel-status { grid-column: 2; grid-row: 1; }
+  .panel.gcal > .btn { grid-column: 1 / -1; justify-self: start; }
+  .panel.data { grid-area: data; align-items: center; }
+  .panel { padding: 22px; border-radius: 24px; }
+  .item { padding: 12px 0; }
+
+  /* The bottom bar becomes a glass rail down the left edge */
+  .tabbar {
+    display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+    position: fixed; left: 24px; top: 0; bottom: 0; margin: auto 0; height: fit-content; width: 76px; z-index: 40;
+    border-radius: 38px; padding: 10px 8px;
+    animation: rise .7s var(--spring) .1s backwards;
+  }
+  .tab {
+    position: relative; z-index: 1; border: 0; background: none; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    min-height: 60px; border-radius: 28px; font-size: 11.5px; font-weight: 500; color: var(--ink);
+  }
+  .tab.on { font-weight: 700; }
+  .tab:active { transform: scale(.9); }
+  .tab-pill {
+    position: absolute; left: 0; top: 0; width: 0; border-radius: 28px;
+    background: rgba(255, 255, 255, .72);
+    box-shadow: inset 0 1px 0 #fff, 0 4px 12px rgba(60, 30, 18, .18);
+    transition: transform .55s var(--spring), width .55s var(--spring), height .55s var(--spring);
+  }
+  .tab-add {
+    order: 9; position: relative; z-index: 1; width: 54px; height: 54px; margin: 8px auto 2px; border-radius: 50%; cursor: pointer;
+    color: #fff; border: 1px solid rgba(255, 255, 255, .4);
+    display: flex; align-items: center; justify-content: center;
+  }
+}
+@media (min-width: 981px) and (prefers-reduced-motion: reduce) { .stats, .tabbar { animation: none; } .tab-pill { transition: none; } }

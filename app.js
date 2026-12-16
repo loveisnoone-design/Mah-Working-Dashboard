@@ -314,7 +314,14 @@
       for (const [date, amount] of Object.entries(perDay)) if (date.startsWith(prefix)) sum[bucket] += amount;
       if (!isHold(j)) workDays += j.days.filter((d) => d.date.startsWith(prefix)).length;
     }
-    $("#moneyTitle").textContent = `Booked in ${view.toLocaleDateString("en-GB", { month: "long" })}`;
+    const monthName = view.toLocaleDateString("en-GB", { month: "long" });
+    const stat = (cls, label, value, sub) => `<article class="stat glass ${cls}"><h3>${label}</h3><p class="stat-value">${value}</p><p class="stat-sub">${sub}</p></article>`;
+    $("#statRow").innerHTML =
+      stat("hero", `Booked in ${esc(monthName)}`, money(sum.confirmed + sum.invoiced + sum.paid), `${workDays} working day${workDays === 1 ? "" : "s"}, ${money(sum.paid)} paid so far`) +
+      stat("", "Unpaid invoices", money(sum.invoiced), "Sent, waiting for payment") +
+      stat("", "To invoice", money(sum.confirmed), "Confirmed, not invoiced yet") +
+      stat("", "On hold", money(sum.hold), "Not counted until confirmed");
+    $("#moneyTitle").textContent = `Booked in ${monthName}`;
     $("#moneyTotal").textContent = money(sum.confirmed + sum.invoiced + sum.paid);
     $("#moneyRows").innerHTML = `
       <dt><span class="dot" style="background:#5FC497"></span>Paid</dt><dd>${money(sum.paid)}</dd>

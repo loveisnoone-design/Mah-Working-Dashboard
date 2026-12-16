@@ -21,11 +21,12 @@
   const place = (tab) => {
     tabs.forEach((t) => { const on = t === tab; t.classList.toggle("on", on); on ? t.setAttribute("aria-current", "true") : t.removeAttribute("aria-current"); });
     pill.style.width = `${tab.offsetWidth}px`;
-    pill.style.transform = `translateX(${tab.offsetLeft}px)`;
+    pill.style.height = `${tab.offsetHeight}px`;
+    pill.style.transform = `translate(${tab.offsetLeft}px, ${tab.offsetTop}px)`;
   };
   let lock = 0;
   tabs.forEach((tab) => tab.addEventListener("click", () => {
-    const target = document.getElementById(tab.dataset.go);
+    const target = section(tab);
     if (!target) return;
     place(tab);
     lock = Date.now() + 900;
@@ -34,11 +35,13 @@
   }));
   document.getElementById("tabNewJob").addEventListener("click", () => document.getElementById("newJobBtn").click());
 
+  // The month's numbers are a card row on wide screens and a panel on narrow ones.
+  const section = (tab) => { const el = document.getElementById(tab.dataset.go); return el && el.offsetParent === null && tab.dataset.go === "moneyPanel" ? document.getElementById("statRow") : el; };
   const spy = () => {
     if (Date.now() < lock) return;
     let current = tabs[0];
     for (const tab of tabs) {
-      const el = document.getElementById(tab.dataset.go);
+      const el = section(tab);
       if (el && el.getBoundingClientRect().top < innerHeight * 0.4) current = tab;
     }
     if (!current.classList.contains("on") || !pill.style.width) place(current);
