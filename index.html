@@ -4,18 +4,26 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Show Calendar</title>
-  <meta name="theme-color" content="#1F2A44" />
+  <meta name="theme-color" content="#FFD9C6" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icon.svg" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="app">
+    <section class="brief" id="brief" aria-label="Your brief">
+      <div class="brief-text">
+        <p class="brief-date" id="briefDate"></p>
+        <h2 class="brief-headline" id="briefHeadline"></h2>
+      </div>
+      <div class="brief-card" id="briefCard"></div>
+    </section>
+
     <header class="topbar">
       <div class="month-nav">
         <h1 id="monthTitle" class="month-title"></h1>
@@ -56,7 +64,7 @@
         </section>
 
         <section class="panel">
-          <h2>Needs attention</h2>
+          <h2>Things to do</h2>
           <ul class="list" id="issueList"></ul>
         </section>
 

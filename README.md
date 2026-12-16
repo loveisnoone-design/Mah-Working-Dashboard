@@ -11,6 +11,10 @@ It needs a web address (not a file opened by double-click) for notifications, of
 
 Data is saved in the browser you use. Use **Export backup** now and then, and **Import backup** to move to another device.
 
+## Your brief
+
+The dark card at the top is a short brief for your next job day: call time and venue, whether the day runs long enough for the long-day fee, what kit is still unpacked, and who to call. It is written from the job card by fixed rules, so it is only as complete as the job card.
+
 ## Jobs
 
 Each job has a status, a system size and one or more days.

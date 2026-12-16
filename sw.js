@@ -1,5 +1,5 @@
 // Keeps the app working offline and lets reminders show as system notifications.
-const CACHE = "show-calendar-v1";
+const CACHE = "show-calendar-v2";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "gcal.js", "icon.svg", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {

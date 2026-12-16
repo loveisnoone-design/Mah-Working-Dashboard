@@ -319,7 +319,7 @@
     $("#moneyRows").innerHTML = `
       <dt><span class="dot" style="background:#5FC497"></span>Paid</dt><dd>${money(sum.paid)}</dd>
       <dt><span class="dot" style="background:#7FA2EE"></span>Invoiced, unpaid</dt><dd>${money(sum.invoiced)}</dd>
-      <dt><span class="dot" style="background:#B9C2D6"></span>Confirmed, not invoiced</dt><dd>${money(sum.confirmed)}</dd>
+      <dt><span class="dot" style="background:#D9B8A6"></span>Confirmed, not invoiced</dt><dd>${money(sum.confirmed)}</dd>
       <dt><span class="dot" style="background:#F2C94C"></span>On hold, not counted</dt><dd>${money(sum.hold)}</dd>
       <dt>Working days</dt><dd>${workDays}</dd>`;
   }
@@ -369,7 +369,70 @@
     }
   }
 
+  // ---------- Brief: a short written summary of the next job day ----------
+  const BRIEF_ICONS = {
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    alert: '<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>',
+    box: '<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>',
+    phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
+    pin: '<path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  };
+  const briefIcon = (n) => `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${BRIEF_ICONS[n]}</svg>`;
+  const hrs = (h) => { const m = Math.round(h * 60); return m % 60 ? `${Math.floor(m / 60)} hr ${m % 60}` : `${m / 60} hr`; };
+
+  function renderBrief() {
+    const today = todayISO();
+    const now = new Date();
+    $("#briefDate").textContent = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+    const next = [];
+    for (const j of state.jobs) for (const d of j.days) if (d.date >= today) next.push({ j, d });
+    next.sort((a, b) => byDate(a.d, b.d) || (isHold(a.j) - isHold(b.j)));
+    const card = $("#briefCard");
+    const todays = next.filter((x) => x.d.date === today);
+    if (!next.length) {
+      $("#briefHeadline").textContent = "Nothing booked ahead";
+      card.innerHTML = `<p class="brief-empty">Your calendar is clear. Add a job or a hold and your brief for it shows here.</p>
+        <div class="brief-actions"><button type="button" class="btn primary" data-brief="new">New job</button></div>`;
+      card.querySelector("[data-brief]").addEventListener("click", () => openJob(null, today));
+      return;
+    }
+    const { j, d } = next[0];
+    const n = daysBetween(today, d.date);
+    const kind = { show: "show", setup: "load-in", travel: "travel", dark: "dark" }[d.type] || "job";
+    const article = /^[aeiou]/.test(kind) ? "an" : "a";
+    $("#briefHeadline").textContent = n === 0 ? `Today is ${article} ${kind} day`
+      : n === 1 ? `Free today. Tomorrow is ${article} ${kind} day`
+      : `Free today. Next job in ${n} days`;
+    const when = n === 0 ? "today" : n === 1 ? "tomorrow" : fmtDay(d.date);
+    const where = [j.venue, j.city].filter(Boolean).join(", ");
+    const lines = [];
+    lines.push(["clock", d.call
+      ? `<b>Call ${esc(d.call)}</b>${where ? ` at ${esc(where)}` : ""}${d.wrap ? `. Planned wrap ${esc(d.wrap)}.` : "."}`
+      : `<b>No call time yet.</b> Add it to get a reminder before the call.`]);
+    if (!d.call && where) lines.push(["pin", `<b>Venue:</b> ${esc(where)}.`]);
+    const h = dayHours(d);
+    const R = state.rates;
+    if (h != null && h > num(R.maxHours)) lines.push(["alert", `<b>Over your ${num(R.maxHours)} hr maximum:</b> ${hrs(h)} planned.`]);
+    else if (h != null && h > num(R.baseHours)) lines.push(["alert", `<b>Long day:</b> ${hrs(h)} planned, so the ${money(num(R.extFee))} long-day fee applies.`]);
+    const kit = j.kit || [];
+    const unpacked = kit.filter((k) => !k.out);
+    if (kit.length) lines.push(["box", unpacked.length
+      ? `<b>Kit:</b> ${unpacked.length} of ${kit.length} not packed yet${unpacked.length <= 3 ? ` (${unpacked.map((k) => esc(k.name)).join(", ")})` : ""}.`
+      : `<b>Kit:</b> all ${kit.length} items packed.`]);
+    else if (d.playback) lines.push(["box", `<b>Playback system</b> is booked on this day.`]);
+    const contact = (j.contacts || []).find((c) => c.name || c.phone);
+    if (contact) lines.push(["phone", `<b>${esc(contact.role)}:</b> ${esc(contact.name || contact.phone)}${contact.name && contact.phone ? `, ${esc(contact.phone)}` : ""}.`]);
+    if (todays.length > 1 || next.filter((x) => x.d.date === d.date).length > 1) lines.push(["alert", `<b>More than one job</b> is on this day. Check the list below.`]);
+    const call = contact && contact.phone ? `<a class="btn dark" href="tel:${esc(contact.phone.replace(/[^+\d]/g, ""))}">Call ${esc(contact.name || contact.role)}</a>` : "";
+    card.innerHTML = `
+      <div class="brief-head"><span class="brief-title">${esc(j.title)}, ${esc(when)}</span><span class="brief-status s-${j.status}">${esc(STATUS[j.status] || j.status)}</span></div>
+      <ul class="brief-lines">${lines.map(([i, t]) => `<li>${briefIcon(i)}<span>${t}</span></li>`).join("")}</ul>
+      <div class="brief-actions"><button type="button" class="btn primary" data-brief="open">Open job card</button>${call}</div>`;
+    card.querySelector("[data-brief]").addEventListener("click", () => openJob(j.id));
+  }
+
   function render() {
+    renderBrief();
     renderCalendar();
     renderMoney();
     renderIssues();

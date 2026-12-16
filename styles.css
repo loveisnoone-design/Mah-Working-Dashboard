@@ -1,15 +1,17 @@
 :root {
-  --page: #EEF1F5;
+  --page: #FFF9F5;
   --surface: #FFFFFF;
-  --ink: #1F2A44;
-  --muted: #6B7488;
-  --line: #D6DCE6;
-  --free: #2F7D5B;
-  --money: #C98A12;
-  --late: #B4382E;
-  --focus: #3E6FD8;
-  --display: "Bricolage Grotesque", system-ui, sans-serif;
-  --body: "Instrument Sans", system-ui, sans-serif;
+  --ink: #23150F;
+  --muted: #6E5A50;
+  --line: #F0DDD2;
+  --soft: #FFEDE3;
+  --accent: #D93A14;
+  --free: #12875A;
+  --money: #A8650A;
+  --late: #B3261E;
+  --focus: #D93A14;
+  --display: "Sora", system-ui, sans-serif;
+  --body: "Sora", system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -300,21 +302,21 @@ input[type="color"] { padding: 2px; height: 40px; }
 
 /* ---------- Show calendar ---------- */
 :root {
-  --hold1: #F2C94C;
-  --hold2: #E8893A;
-  --confirmed: #2F7D5B;
-  --invoiced: #3E6FD8;
-  --paid: #9AA3B5;
+  --hold1: #E9B100;
+  --hold2: #F5843C;
+  --confirmed: #12875A;
+  --invoiced: #3559E0;
+  --paid: #A89B94;
 }
 .top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* Booking status, used by calendar chips, legend keys and list swatches */
 .chip.s-hold1 { background: #FFF8DC; border: 1.5px dashed #C9A019; border-left-width: 1.5px; color: #5C4A05; }
 .chip.s-hold2 { background: #FDE9D6; border-left: 3px solid var(--hold2); color: #6B3A0C; }
-.chip.s-confirmed { background: var(--confirmed); border-left: 3px solid #1E5A40; color: #fff; }
+.chip.s-confirmed { background: var(--confirmed); border-left: 3px solid #0A5C3C; color: #fff; }
 .chip.s-invoiced { background: #E1EAFB; border-left: 3px solid var(--invoiced); color: #1E3B80; }
 .chip.s-paid { background: #ECEEF2; border-left: 3px solid var(--paid); color: var(--muted); }
-.chip.s-confirmed .t { color: #CFE8DC; }
+.chip.s-confirmed .t { color: #D5F2E4; }
 .chip .tag { font-size: 11px; font-weight: 600; opacity: .8; margin-right: 4px; }
 .chip .tag::after { content: ":"; }
 .swatch.s-hold1 { background: #FFF8DC; outline: 1.5px dashed #C9A019; outline-offset: -1.5px; }
@@ -436,3 +438,95 @@ textarea { width: 100%; resize: vertical; }
   .dialog-inner { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
+/* ---------- Daily Brief theme: warm peach ground, coral accent, one dark brief card ---------- */
+html { background: var(--page); }
+body {
+  background: linear-gradient(180deg, #FFD9C6 0, #FFF1E8 340px, #FFF9F5 720px) no-repeat, var(--page);
+  font-size: 14.5px;
+  min-height: 100dvh;
+}
+.app { padding-top: 28px; }
+
+.brief { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 24px; align-items: end; margin-bottom: 28px; }
+.brief-date { margin: 0 0 6px; color: var(--muted); font-weight: 500; }
+.brief-headline { margin: 0; font-size: clamp(27px, 3.6vw, 44px); font-weight: 700; line-height: 1.12; letter-spacing: -0.02em; text-wrap: balance; }
+.brief-card { background: var(--ink); color: #fff; border-radius: 26px; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.brief-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.brief-title { font-weight: 700; font-size: 16px; }
+.brief-status { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 3px 10px; white-space: nowrap; background: #1DB877; color: #04230F; }
+.brief-status.s-hold1 { background: #FFE27A; color: #4D3B00; }
+.brief-status.s-hold2 { background: #FF9A57; color: #3D1700; }
+.brief-status.s-invoiced { background: #B9C8FF; color: #0B1B66; }
+.brief-status.s-paid { background: #D9CFC9; color: #23150F; }
+.brief-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; color: #FBEDE6; }
+.brief-lines li { display: flex; gap: 12px; align-items: flex-start; }
+.brief-lines svg { flex: none; color: #FFB59E; margin-top: 1px; }
+.brief-lines b { color: #fff; }
+.brief-empty { margin: 0; color: #FBEDE6; }
+.brief-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.brief-actions .btn { min-height: 48px; padding: 0 20px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.btn.dark { background: #3A2A22; border-color: #3A2A22; color: #fff; }
+
+.month-title { font-weight: 700; font-size: clamp(30px, 4vw, 44px); line-height: 1; letter-spacing: -0.02em; }
+.month-title small { font-weight: 500; }
+.topbar { align-items: center; margin-bottom: 16px; }
+
+.btn { border-radius: 14px; padding: 10px 18px; min-height: 44px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: #BF3010; border-color: #BF3010; }
+.btn.ghost { background: #fff; border-color: #fff; }
+.btn.ghost:hover { border-color: var(--ink); }
+.panel .btn.ghost, .dialog .btn.ghost { background: var(--soft); border-color: var(--soft); }
+.panel .btn.ghost:hover, .dialog .btn.ghost:hover { border-color: var(--ink); }
+.icon-btn { width: 44px; height: 44px; border-radius: 50%; background: #fff; border-color: #fff; }
+.icon-btn.small { width: 32px; height: 32px; border-color: var(--line); }
+.link-btn { color: var(--accent); }
+
+.calendar { background: #fff; border-radius: 26px; padding: 16px; }
+.weekdays span { text-align: center; padding: 0 0 8px; }
+.grid { background: transparent; border: 0; border-radius: 0; gap: 6px; overflow: visible; }
+.day { background: #FFF6F1; border-radius: 14px; min-height: 104px; }
+.day:hover { background: var(--soft); }
+.day.outside { background: transparent; color: #8C7A70; }
+.day.today .num { background: var(--accent); color: #fff; }
+.day.off { background: repeating-linear-gradient(-45deg, #FFF6F1 0 6px, #F6E3D8 6px 12px); }
+.day.clash { box-shadow: inset 0 0 0 2px var(--late); }
+.day .num { font-weight: 600; font-size: 15px; }
+.chip { border-radius: 7px; }
+.chip.g { background: #F6EFEA; border-left-color: #A89B94; }
+.key.g::before { background: #F6EFEA; border-left-color: #A89B94; }
+.legend { margin: 14px 2px 0; }
+
+.panel { border: 0; border-radius: 22px; padding: 18px; }
+.panel h2 { font-size: 17px; font-weight: 700; }
+.panel.money { background: #fff; color: var(--ink); }
+.panel.money h2 { color: var(--muted); font-weight: 500; font-size: 14.5px; }
+.money-total { font-size: 36px; }
+.money-rows dt { color: var(--muted); }
+.panel.data { border: 1.5px dashed #E4C9BA; }
+.item { padding: 10px 0; min-height: 44px; }
+.steps { border-radius: 14px; }
+code { background: var(--soft); }
+
+.dialog { border-radius: 26px; box-shadow: 0 24px 60px rgba(35, 21, 15, .28); }
+.dialog::backdrop { background: rgba(35, 21, 15, .5); }
+.dialog-head h3 { font-size: 22px; }
+input, select, textarea { border-radius: 12px; padding: 10px 12px; border-color: #E4C9BA; }
+.avail, .job-issues li { border-radius: 14px; }
+.job-issues li { background: #FFF1CF; }
+.job-issues li.bad { background: #FDE3DF; }
+.toast { border-radius: 18px; box-shadow: 0 12px 32px rgba(35, 21, 15, .3); }
+.toast-body span { color: #FBEDE6; }
+
+@media (max-width: 980px) {
+  .brief { grid-template-columns: 1fr; gap: 16px; }
+}
+@media (max-width: 640px) {
+  .app { padding-top: 22px; }
+  .calendar { padding: 10px; border-radius: 22px; }
+  .grid { gap: 4px; }
+  .day { min-height: 58px; border-radius: 10px; }
+  .topbar { gap: 12px; }
+  .brief-actions .btn { flex: 1; }
+}
