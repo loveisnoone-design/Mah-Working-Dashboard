@@ -82,8 +82,8 @@
   }
 
   // Save a document for a job. Saving the same document number again replaces the file instead of adding a copy.
-  async function save(file, job) {
-    const doc = job.doc, no = doc.no;
+  async function save(file, job, key) {
+    const doc = job.doc, no = key || doc.no;
     const year = String(FC.parseISO(doc.issued).getFullYear());
     const fields = "fields=id,name,webViewLink";
     const before = doc.drive?.[no];

@@ -107,11 +107,10 @@
           <h2>Sync across devices</h2>
           <p class="panel-status" id="cloudStatus" role="status"></p>
           <form id="cloudForm" class="cloud-form" autocomplete="on">
-            <label>Email <input type="email" name="email" autocomplete="username" required /></label>
-            <label>Password <input type="password" name="password" autocomplete="current-password" minlength="8" required /></label>
+            <label>Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required /></label>
+            <label>Password <input type="password" name="password" autocomplete="current-password" required /></label>
             <div class="cloud-actions">
               <button class="btn primary" type="submit">Sign in</button>
-              <button class="btn ghost" type="button" id="cloudSignUp">Create account</button>
             </div>
           </form>
           <div id="cloudSigned" class="cloud-signed" hidden>
@@ -388,6 +387,14 @@
     </form>
   </dialog>
 
+  <!-- Device limit -->
+  <dialog id="deviceDialog" class="dialog small device-dialog" aria-labelledby="deviceTitle">
+    <h3 id="deviceTitle">Two devices are already signed in</h3>
+    <p class="note">This calendar works on two devices at a time. Choose one to sign out, and this device takes its place. Jobs on the device you sign out stay on it.</p>
+    <div class="device-list" id="deviceList"></div>
+    <button type="button" class="btn ghost" data-cancel>Cancel, do not sign in here</button>
+  </dialog>
+
   <!-- Month picker -->
   <dialog id="monthDialog" class="dialog small month-dialog" aria-label="Choose a month">
     <div class="mp-head">
@@ -415,6 +422,14 @@
         <form class="paper-form" id="paperForm" autocomplete="off">
           <p class="paper-sync" id="paperSync"></p>
           <p class="paper-sync paper-filed" id="paperFiled"></p>
+          <div class="paper-versions">
+            <label>Version
+              <select name="version" id="paperVersion"></select>
+            </label>
+            <button type="button" class="btn ghost" id="paperKeep">Save as version</button>
+            <button type="button" class="btn ghost danger" id="paperDrop" hidden>Delete version</button>
+          </div>
+          <p class="paper-sync" id="paperLocked" hidden>This is a saved version. It stays as it was and does not follow the job. Choose Working copy to edit.</p>
           <div class="form-grid">
             <label>Document
               <select name="kind"><option value="quote">Quotation</option><option value="invoice">Invoice</option></select>
@@ -433,7 +448,7 @@
             </div>
           </details>
           <details id="profileBox">
-            <summary>Your details, saved on this device only</summary>
+            <summary>Your details</summary>
             <div class="form-grid">
               <label class="span-2">Name or company <input name="p_name" /></label>
               <label>Phone <input name="p_phone" type="tel" /></label>

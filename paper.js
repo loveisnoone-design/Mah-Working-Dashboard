@@ -1,7 +1,7 @@
 // Paperwork: a quotation or invoice built from a job, exported as PDF.
 // The document is filled in from the job every time it opens, so days, rates
-// and totals always match the job. Your own details live in a separate store
-// on this device: they never go to Google or into a backup.
+// and totals always match the job. A document can be kept as a numbered
+// version, which stays as it was even when the job changes later.
 (() => {
   const FC = window.FC;
   if (!FC) return;
@@ -16,7 +16,7 @@
   const TYPE_TH = { show: "Show", setup: "Load-in / ซ้อม", travel: "เดินทาง", dark: "Dark day" };
 
   const dialog = $("#paperDialog"), form = $("#paperForm"), preview = $("#paperPreview"), status = $("#paperStatus");
-  let job = null, built = null, buildTimer = 0, buildSeq = 0;
+  let job = null, viewing = null, built = null, buildTimer = 0, buildSeq = 0;
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   const amt = (n) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -24,15 +24,20 @@
   const thDate = (isoDate) => { const d = FC.parseISO(isoDate); return `${d.getDate()} ${TH_MONTHS[d.getMonth()]} ${d.getFullYear() + 543}`; };
   const byDate = (a, b) => a.date.localeCompare(b.date);
 
-  // ---------- Your details (this device only) ----------
-  const loadProfile = () => { try { return JSON.parse(localStorage.getItem(PROFILE_KEY)) || {}; } catch { return {}; } };
-  let profile = loadProfile();
-  // ID card copies are no longer part of the paperwork: drop any photo kept earlier
-  if (profile.idPhoto) { delete profile.idPhoto; try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch {} }
-  const saveProfile = () => {
-    try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); return true; }
-    catch { return false; }
+  // ---------- Your details: part of the calendar, so they sync with everything else ----------
+  const prof = () => {
+    if (!FC.state.profile) {
+      let old = {};
+      try { old = JSON.parse(localStorage.getItem(PROFILE_KEY)) || {}; } catch { /* nothing kept */ }
+      delete old.idPhoto; // ID card copies are no longer part of the paperwork
+      FC.state.profile = old;
+      localStorage.removeItem(PROFILE_KEY);
+      if (Object.keys(old).length) FC.save();
+    }
+    return FC.state.profile;
   };
+  // The calendar can be replaced by a sync while this window is open: always work on the live copy of the job
+  const live = () => { if (job) job = FC.state.jobs.find((x) => x.id === job.id) || job; return job; };
 
   // ---------- Amount in Thai words ----------
   function thaiNumber(n) {
@@ -163,14 +168,14 @@
   const blank = (text) => `<span class="pp-blank">${text}</span>`;
   const or = (value, placeholder) => (value ? esc(value) : blank(placeholder));
 
-  function pagesHTML(j) {
+  function pagesHTML(j, version) {
     const d = j.doc, k = KINDS[d.kind], calc = rowsFor(j);
     const invoice = d.kind === "invoice";
     const until = FC.addDays(d.issued, FC.num(d.validDays, 15));
     const due = j.invoiceDue || FC.addDays(d.issued, 15);
     const half = calc.total / 2;
     const venue = [j.venue, j.city].filter(Boolean).join(", ");
-    const me = profile;
+    const me = prof();
     const contactLine = [me.phone, me.email].filter(Boolean).map(esc).join(" | ");
 
     const rows = calc.rows.map((r) => `
@@ -188,7 +193,7 @@
     <article class="a4" data-page="1">
       <header class="pp-band">
         <div><h1>${k.th}</h1><div class="pp-band-en">${k.en}</div></div>
-        <div class="pp-band-meta"><b>${esc(d.no)}</b><span>ออกวันที่ ${thDate(d.issued)}</span><span>${invoice ? `ครบกำหนดชำระ ${thDate(due)}` : `ยืนราคาถึง ${thDate(until)}`}</span></div>
+        <div class="pp-band-meta"><b>${esc(d.no)}</b>${version ? `<span>ฉบับที่ ${version} / Version ${version}</span>` : ""}<span>ออกวันที่ ${thDate(d.issued)}</span><span>${invoice ? `ครบกำหนดชำระ ${thDate(due)}` : `ยืนราคาถึง ${thDate(until)}`}</span></div>
       </header>
       <div class="pp-body">
         <div class="pp-parties">
@@ -235,7 +240,7 @@
 
     const page2 = `
     <article class="a4" data-page="2">
-      <header class="pp-band slim"><h2>เงื่อนไขและข้อตกลง <em>Terms &amp; Conditions</em></h2><span>${esc(d.no)}</span></header>
+      <header class="pp-band slim"><h2>เงื่อนไขและข้อตกลง <em>Terms &amp; Conditions</em></h2><span>${esc(d.no)}${version ? ` v${version}` : ""}</span></header>
       <div class="pp-body">
         <div class="pp-terms">${termsHTML}</div>
         <div class="pp-grow"></div>
@@ -264,14 +269,28 @@
       wrap.firstElementChild.style.transform = `scale(${scale})`;
     }
   }
+  const versionsHere = () => (job.doc.versions || []).filter((v) => v.no === job.doc.no);
+  const pagesNow = () => (viewing ? viewing.html : pagesHTML(job));
+  const driveKey = () => (viewing ? `${viewing.no} v${viewing.n}` : job.doc.no);
+  function renderVersions() {
+    const list = versionsHere();
+    if (viewing && !list.some((v) => v.id === viewing.id)) viewing = null;
+    const fmt = (v) => `Version ${v.n}, ${new Date(v.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}, ${FC.money(v.total)}`;
+    $("#paperVersion").innerHTML = `<option value="">Working copy, follows the job</option>` + list.map((v) => `<option value="${v.id}"${viewing?.id === v.id ? " selected" : ""}>${esc(fmt(v))}</option>`).join("");
+    $("#paperDrop").hidden = !viewing;
+    $("#paperKeep").hidden = !!viewing;
+    $("#paperLocked").hidden = !viewing;
+    for (const el of form.elements) if (el.name && el.name !== "version") el.disabled = !!viewing;
+  }
   function renderPaper() {
-    if (!job) return;
+    if (!live()) return;
     const d = job.doc, k = KINDS[d.kind];
-    $("#paperTitle").textContent = `${k.en} ${d.no}`;
+    renderVersions();
+    $("#paperTitle").textContent = `${k.en} ${d.no}${viewing ? `, version ${viewing.n}` : ""}`;
     const c = FC.jobCalc(job);
     const n = new Set(job.days.map((x) => x.date)).size;
     $("#paperSync").innerHTML = `Filled in from the job: ${esc(job.title || "Untitled")}, ${n} day${n === 1 ? "" : "s"}, ${esc((FC.PACKAGES[job.package] || "").toLowerCase())}, ${FC.money(c.total)}. Change days or rates in the job and this document follows. <button type="button" class="link-btn" id="paperEditJob">Open the job</button>`;
-    const filed = d.drive?.[d.no];
+    const filed = d.drive?.[driveKey()];
     $("#paperFiled").innerHTML = filed ? `Saved in Google Drive on ${new Date(filed.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. <a href="${esc(filed.link)}" target="_blank" rel="noopener">Open in Drive</a>` : "";
     $("#paperDrive").textContent = filed ? "Update in Drive" : "Save to Drive";
     $("#validLabel").firstChild.textContent = d.kind === "invoice" ? "Payment due " : "Valid for (days) ";
@@ -279,7 +298,7 @@
     if (d.kind === "invoice") { v.type = "date"; v.value = job.invoiceDue || FC.addDays(d.issued, 15); }
     else { v.type = "number"; v.value = d.validDays; }
     const tmp = document.createElement("div");
-    tmp.innerHTML = pagesHTML(job);
+    tmp.innerHTML = pagesNow();
     preview.replaceChildren(...[...tmp.children].map((page) => {
       const wrap = document.createElement("div");
       wrap.className = "a4-wrap";
@@ -294,19 +313,22 @@
     const d = job.doc, f = form.elements;
     f.kind.value = d.kind; f.no.value = d.no; f.issued.value = d.issued;
     f.clientName.value = job.client || ""; f.contact.value = d.contact; f.taxId.value = d.taxId; f.address.value = d.address;
-    for (const key of ["name", "phone", "email", "taxId", "bank", "account", "promptpay"]) f[`p_${key}`].value = profile[key] || "";
-    $("#profileBox").open = !profile.name;
+    for (const key of ["name", "phone", "email", "taxId", "bank", "account", "promptpay"]) f[`p_${key}`].value = prof()[key] || "";
+    $("#profileBox").open = !prof().name;
   }
 
   function onInput(e) {
+    live();
     const d = job.doc, f = form.elements, t = e.target;
     if (!t.name) return;
-    if (t.name.startsWith("p_")) { profile[t.name.slice(2)] = t.value.trim(); saveProfile(); }
+    if (t.name === "version") { viewing = versionsHere().find((v) => v.id === t.value) || null; renderPaper(); return; }
+    if (t.name.startsWith("p_")) prof()[t.name.slice(2)] = t.value.trim();
     else if (t.name === "kind") {
       d.kind = t.value;
       d.nos[d.kind] ||= nextNumber(d.kind, FC.parseISO(d.issued).getFullYear());
       d.no = d.nos[d.kind];
       f.no.value = d.no;
+      viewing = null;
     } else if (t.name === "no") { d.no = d.nos[d.kind] = t.value.trim() || d.no; }
     else if (t.name === "issued") { if (t.value) d.issued = t.value; }
     else if (t.name === "validDays") {
@@ -359,14 +381,14 @@
     return new Blob(chunks, { type: "application/pdf" });
   }
 
-  const fileName = () => `${job.doc.no} ${job.title || "job"}`.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() + ".pdf";
+  const fileName = () => `${job.doc.no}${viewing ? ` v${viewing.n}` : ""} ${job.title || "job"}`.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() + ".pdf";
 
   async function buildPdf() {
     await loadH2C();
     if (document.fonts?.ready) await document.fonts.ready;
     const stage = document.createElement("div");
     stage.className = "paper-stage";
-    stage.innerHTML = pagesHTML(job);
+    stage.innerHTML = pagesNow();
     document.body.append(stage);
     try {
       await Promise.all([...stage.querySelectorAll("img")].map((im) => im.decode?.().catch(() => {})));
@@ -426,6 +448,27 @@
       }
     } else { savePdf(file); FC.toast("This browser cannot share files, so the PDF was saved instead."); }
   }
+  // Keep the document exactly as it is now. Later changes to the job do not touch a saved version.
+  function keepVersion() {
+    live();
+    const d = job.doc;
+    const n = Math.max(0, ...versionsHere().map((v) => v.n)) + 1;
+    const v = { id: FC.uid(), n, no: d.no, kind: d.kind, at: new Date().toISOString(), total: FC.jobCalc(job).total, html: pagesHTML(job, n) };
+    (d.versions ||= []).push(v);
+    FC.save();
+    viewing = v;
+    renderPaper();
+    FC.toast(`Saved ${d.no} as version ${n}`);
+    if (window.FCDrive?.ready()) onDrive();
+  }
+  function dropVersion() {
+    if (!viewing || !confirm(`Delete version ${viewing.n} of ${viewing.no}? This cannot be undone.`)) return;
+    live();
+    job.doc.versions = (job.doc.versions || []).filter((v) => v.id !== viewing.id);
+    viewing = null;
+    FC.save();
+    renderPaper();
+  }
   async function onDrive() {
     if (!window.FCDrive?.ready()) {
       FC.toast("Add your Google client ID first, then tap Save to Drive again.");
@@ -437,7 +480,7 @@
     status.textContent = "Saving to Google Drive";
     try {
       const file = await getPdf();
-      const saved = await window.FCDrive.save(file, job);
+      const saved = await window.FCDrive.save(file, live(), driveKey());
       status.textContent = "Saved in Google Drive";
       FC.toast(`Saved to Drive: Show Calendar / ${FC.parseISO(job.doc.issued).getFullYear()} / ${saved.name}`);
       const keep = built; renderPaper(); built = keep; clearTimeout(buildTimer); status.textContent = "Saved in Google Drive";
@@ -448,7 +491,7 @@
   function onPrint() {
     const stage = document.createElement("div");
     stage.id = "printStage";
-    stage.innerHTML = pagesHTML(job);
+    stage.innerHTML = pagesNow();
     document.body.append(stage);
     document.documentElement.classList.add("printing");
     const done = () => { document.documentElement.classList.remove("printing"); stage.remove(); removeEventListener("afterprint", done); };
@@ -460,7 +503,7 @@
   function open(id) {
     job = FC.state.jobs.find((x) => x.id === id);
     if (!job) return;
-    profile = loadProfile();
+    viewing = null;
     ensureDoc(job);
     FC.save();
     fillForm();
@@ -484,6 +527,8 @@
   $("#paperSave").addEventListener("click", onSave);
   $("#paperShare").addEventListener("click", onShare);
   $("#paperPrint").addEventListener("click", onPrint);
+  $("#paperKeep").addEventListener("click", keepVersion);
+  $("#paperDrop").addEventListener("click", dropVersion);
   $("#paperDrive").addEventListener("click", onDrive);
   addEventListener("resize", () => { if (dialog.open) fitPreview(); });
 

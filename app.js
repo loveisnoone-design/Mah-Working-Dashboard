@@ -1171,6 +1171,7 @@
   window.FC = {
     get state() { return state; },
     // Take in the calendar from another device without marking it as a change made here
+    normalise: (data) => normalise(data),
     replaceState: (data) => { state = normalise(data); localStorage.setItem(STORE_KEY, JSON.stringify(state)); render(); },
     save, render, uid, iso, parseISO, pad, addDays, money, num, jobCalc, dayHours, isHold, toast,
     openJob: (id) => openJob(id), markDirty: (j) => markDirty(j), syncSoon: () => syncSoon(),

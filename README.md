@@ -89,16 +89,24 @@ overtime, transport and the total. Change the job and the document follows.
   same document again replaces the file. It uses the Google client ID from the
   Google Calendar settings, with Google Drive API enabled; the app can only
   see files it put there itself.
-- Your own details are kept in this browser only. They are not sent to Google
-  and are not part of the backup file.
+- **Save as version** keeps the document exactly as it is now (version 1, 2,
+  3 and so on), so you can see what was sent after the job changes. A saved
+  version can be opened, exported and deleted, but not edited; the working
+  copy keeps following the job. With Google Drive connected, each version is
+  also filed there as its own PDF.
+- Your own details (name, bank, tax ID) are part of your calendar, so they
+  follow you to your other device and into the backup file.
 
 ## Sync across devices
 
-Open **More** (or the right column on desktop), create an account with your
-email and a password, then sign in with the same details on each device. Jobs,
-rates and reminder settings then stay the same everywhere and update within a
-few seconds. Changes made offline are merged in when you are back online.
-Your paperwork details (name, bank, tax ID) stay on each device.
+Open **More** (or the right column on desktop) and sign in with the calendar's
+username and password. There is one account, and it can be signed in on two
+devices at a time. Signing in on a third asks which of the two to sign out
+first; jobs already on that device stay on it.
+
+Jobs, rates, reminder settings, paperwork details and saved document versions
+stay the same on both devices and update within a few seconds. Changes made
+offline are merged in when you are back online.
 
 ## Two looks
 

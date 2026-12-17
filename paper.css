@@ -132,3 +132,8 @@
 
 .paper-filed:empty { display: none; }
 .paper-filed a { color: inherit; font-weight: 600; }
+
+.paper-versions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.paper-versions label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--muted); min-width: 0; }
+.paper-versions select { width: 100%; min-width: 0; }
+.paper-form :disabled { opacity: .55; }
