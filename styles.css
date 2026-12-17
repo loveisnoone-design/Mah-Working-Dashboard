@@ -1384,3 +1384,16 @@ form.viewing > .roles { display: none; }
   .report-dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border-radius: 0; }
   .report-actions { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 }
+
+/* Income tax estimate */
+.tax-total { margin: 4px 0 0; font-size: 34px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tax-sub { margin: 2px 0 10px; font-size: 13px; color: var(--muted); }
+.tax-rows dt { color: var(--muted); display: block; }
+.tax-rows dt small { display: block; font-size: 12px; opacity: .85; }
+.tax-rows dt b, .tax-rows dd b { color: inherit; }
+.tax-hint { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.tax-detail { margin-top: 10px; font-size: 13px; }
+.tax-detail summary { cursor: pointer; font-weight: 600; }
+.tax-set { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.tax-set label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.tax-set input { width: 100%; min-width: 0; box-sizing: border-box; }

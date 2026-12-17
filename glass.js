@@ -31,7 +31,7 @@
   // ---------- Phone: everything beyond the brief and calendar opens as a glass sheet ----------
   const SHEETS = {
     todo: { label: "Things to do", ids: ["todoPanel", "comingPanel"] },
-    money: { label: "Money", ids: ["moneyPanel"] },
+    money: { label: "Money", ids: ["moneyPanel", "taxPanel"] },
     more: { label: "More", ids: ["cloudPanel", "drivePanel", "remindPanel", "gcalPanel", "dataPanel"], settings: true },
   };
   const sheet = $("sheet"), body = $("sheetBody"), backdrop = $("sheetBackdrop"), ledger = $("ledger");

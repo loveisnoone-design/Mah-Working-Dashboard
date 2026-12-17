@@ -595,6 +595,7 @@
     renderIssues();
     renderUpcoming();
     renderReminders();
+    window.FCTax?.render();
   }
 
   // ---------- Day dialog ----------

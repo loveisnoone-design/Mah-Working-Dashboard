@@ -111,6 +111,25 @@ Jobs, rates, reminder settings, paperwork details and saved document versions
 stay the same on both devices and update within a few seconds. Changes made
 offline are merged in when you are back online.
 
+## Income tax estimate
+
+Under Money. It forecasts this year's income from the calendar and works out
+Thai personal income tax on it, and it recalculates whenever a job is added,
+changed, confirmed or paid:
+
+- income = earned so far + booked from this month on + a forecast for the
+  months ahead (each is expected to reach your usual month, taken from the
+  last 12 finished months, unless more is already booked);
+- net income = income less your deductions (100,000 to start with; change it
+  in the panel);
+- tax = the stepped rates from 0% to 35%, or 0.5% of income if that is larger
+  and more than 5,000;
+- less what clients withhold (3% to start with), leaving what is still to pay
+  or to claim back, and a monthly amount to set aside.
+
+Income counts in the year of a job's last day; holds are left out. It is an
+estimate for planning, not a filing.
+
 ## Completing a job
 
 A confirmed job has a **Complete job** button. It opens the complete report:
