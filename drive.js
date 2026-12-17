@@ -97,16 +97,66 @@
     }
     try { out = await res.json(); }
     catch { throw new DriveError("The link answered, but not as the Show Calendar script. Paste the whole script again, save, and deploy a new version.", "link"); }
+    if (out?.v) noteVersion(out.v);
     if (!out?.ok) throw new DriveError(out?.error === "unauthorized" ? "Google Drive did not accept this device. Sign in again under Sync across devices." : "Google Drive could not save this. Try again.", "script");
     return out;
   }
+  // The script in the owner's Google account has to be recent enough for job folders and photos
+  const NEED = 2;
+  const UPDATE = "Your Drive script needs updating. Under Google Drive, copy the script again, paste it over the old one in Apps Script, then Deploy, Manage deployments, edit, New version.";
+  function noteVersion(v) { if (FC.state.drive?.url && FC.state.drive.v !== v) { FC.state.drive = { ...FC.state.drive, v }; FC.save(); refresh(); } }
+  async function current() {
+    if ((FC.state.drive?.v || 1) >= NEED) return;
+    await script({ action: "ping" }).catch(() => {});
+    if ((FC.state.drive?.v || 1) < NEED) throw new DriveError(UPDATE, "update");
+  }
+  // Where a job's folder belongs: named by first day and title, filed by year
+  function jobRef(job) {
+    const first = [...(job.days || [])].map((d) => d.date).filter(Boolean).sort()[0] || FC.iso(new Date());
+    return { folderId: job.gdrive?.id || "", name: `${first} ${job.title || "Untitled"}`, year: first.slice(0, 4), complete: !!job.completedAt };
+  }
+  function noteFolder(job, out, ref) {
+    const j = live(job);
+    if (out.folderId) j.gdrive = { id: out.folderId, link: out.folderLink, complete: ref.complete, name: ref.name };
+    return j;
+  }
+  async function jobFile(job, sub, blob, name, opts = {}) {
+    await current();
+    const ref = jobRef(job);
+    const out = await script({ action: "saveFile", name, job: ref, sub, mime: blob.type || "application/octet-stream", data: await toBase64(blob), ...opts });
+    noteFolder(job, out, ref);
+    return out;
+  }
+  async function removeFile(id) { await script({ action: "deleteFile", id }); }
+  // Put the job's folder where it belongs now (completed or open, current name)
+  async function moveJob(job) {
+    await current();
+    const ref = jobRef(job);
+    const out = await script({ action: "moveJob", job: ref });
+    noteFolder(job, out, ref); FC.save();
+    return out;
+  }
+  // Folders that are not where the job now belongs (completed offline, renamed, or changed on the other device)
+  let tidying = false;
+  async function tidy() {
+    if (!link() || tidying || (FC.state.drive?.v || 1) < NEED || !(await window.FCCloud?.token?.())) return;
+    tidying = true;
+    try {
+      for (const job of FC.state.jobs) {
+        const g = job.gdrive; if (!g?.id) continue;
+        const ref = jobRef(job);
+        if (!!g.complete !== ref.complete || (g.name && g.name !== ref.name)) await moveJob(job);
+      }
+    } catch { /* tried again later */ } finally { tidying = false; }
+  }
+
   const toBase64 = (blob) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result).split(",")[1]); r.onerror = reject; r.readAsDataURL(blob); });
 
   async function connect(url) {
     url = url.trim();
     if (!LINK_OK.test(url)) throw new DriveError("That is not a Drive link. It starts with https://script.google.com/macros/s/ and ends with /exec.", "link");
     const out = await script({ action: "ping" }, url);
-    FC.state.drive = { ...(FC.state.drive || {}), url, folder: out.folder, account: out.account || "" };
+    FC.state.drive = { ...(FC.state.drive || {}), url, folder: out.folder, account: out.account || "", v: out.v || 1 };
     FC.save();
   }
   function disconnect() { const d = FC.state.drive || {}; FC.state.drive = { backupAt: d.backupAt || 0 }; FC.save(); }
@@ -133,7 +183,7 @@
     const fields = "fields=id,name,webViewLink";
     const before = doc.drive?.[no];
     if (link()) {
-      const out = await script({ action: "saveFile", name: file.name, folder: [year], mime: file.type || "application/pdf", data: await toBase64(file), replace: before?.id || "" });
+      const out = await jobFile(job, [doc.kind === "invoice" ? "Invoice" : "Quotation"], file, file.name, { replace: before?.id || "" });
       live(job).doc.drive ||= {};
       const rec = live(job).doc.drive[no] = { id: out.id, name: out.name, link: out.link, at: new Date().toISOString(), kind: doc.kind };
       FC.save();
@@ -167,8 +217,11 @@
     form.hidden = !!d.url; $("driveOn").hidden = !d.url;
     if (d.url) {
       $("driveOpen").href = d.folder || "https://drive.google.com/";
+      if ((d.v || 1) < NEED) { if (!statusEl.classList.contains("busy")) setStatus(UPDATE, "bad"); $("driveUpdate").hidden = false; return; }
+      $("driveUpdate").hidden = true;
+      if (statusEl.textContent === UPDATE) statusEl.className = "panel-status";
       const last = d.backupAt ? `Last backup ${new Date(d.backupAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.` : "First backup runs shortly.";
-      if (!statusEl.classList.contains("busy") && !statusEl.classList.contains("bad")) setStatus(`Connected${d.account ? ` to ${d.account}` : ""}. Paperwork and a weekly backup go to Show Calendar in Drive. ${last}`, "ok");
+      if (!statusEl.classList.contains("busy") && !statusEl.classList.contains("bad")) setStatus(`Connected${d.account ? ` to ${d.account}` : ""}. Paperwork, job photos and a weekly backup go to Mah freelance app in Drive. ${last}`, "ok");
     } else if (!statusEl.classList.contains("bad")) setStatus("Not connected. Paperwork stays on your devices.");
   }
   if (form) {
@@ -184,14 +237,24 @@
       catch (err) { setStatus(err.code ? err.message : "Could not back up. Try again.", "bad"); }
     });
     $("driveOff").addEventListener("click", () => { disconnect(); statusEl.className = "panel-status"; refresh(); FC.toast("Google Drive disconnected. Files already in Drive stay there."); });
-    $("driveCopy").addEventListener("click", async () => {
-      try { const text = await (await fetch("backend/Code.gs")).text(); await navigator.clipboard.writeText(text); FC.toast("Script copied. Paste it into your new Apps Script project."); }
+    const copyScript = async () => {
+      try { const text = await (await fetch("backend/Code.gs", { cache: "no-store" })).text(); await navigator.clipboard.writeText(text); FC.toast("Script copied. Paste it into your new Apps Script project."); }
       catch { FC.toast("Could not copy here. Open backend/Code.gs in the repository and copy it from there."); }
+    };
+    $("driveCopy").addEventListener("click", copyScript);
+    $("driveCopy2").addEventListener("click", copyScript);
+    $("driveCheck").addEventListener("click", async () => {
+      setStatus("Checking", "busy");
+      await script({ action: "ping" }).catch(() => {});
+      statusEl.className = "panel-status"; refresh();
+      if ((FC.state.drive?.v || 1) >= NEED) FC.toast("Drive script is up to date.");
     });
     refresh();
     setTimeout(() => backup().then(refresh, () => {}), 20000);
+    setTimeout(async () => { if (link() && await window.FCCloud?.token?.()) { await script({ action: "ping" }).catch(() => {}); tidy(); } }, 8000);
+    setInterval(tidy, 10 * 60000);
     setInterval(() => backup().then(refresh, () => {}), 6 * 36e5);
   }
 
-  window.FCDrive = { save, ready: () => !!link() || !!clientId(), linked: () => !!link(), connect, disconnect, backup, refresh, DriveError };
+  window.FCDrive = { save, ready: () => !!link() || !!clientId(), linked: () => !!link(), jobFile, removeFile, moveJob, tidy, connect, disconnect, backup, refresh, DriveError };
 })();

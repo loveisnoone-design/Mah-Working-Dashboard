@@ -139,6 +139,12 @@
               <p>Only a device signed in to this calendar can use the link. You do this once; your other device picks it up by itself.</p>
             </details>
           </form>
+          <div id="driveUpdate" class="drive-update" hidden>
+            <div class="cloud-actions">
+              <button class="btn primary" type="button" id="driveCopy2">Copy the new script</button>
+              <button class="btn ghost" type="button" id="driveCheck">I have updated it</button>
+            </div>
+          </div>
           <div id="driveOn" hidden>
             <div class="cloud-actions">
               <a class="btn ghost" id="driveOpen" target="_blank" rel="noopener">Open folder</a>
@@ -413,6 +419,21 @@
     </form>
   </dialog>
 
+  <!-- Complete report -->
+  <dialog id="reportDialog" class="dialog report-dialog" aria-labelledby="reportTitle">
+    <header class="report-bar">
+      <div><h3 id="reportTitle">Complete report</h3><p class="note" id="reportSub"></p></div>
+      <button type="button" class="icon-btn" id="reportClose" aria-label="Close">×</button>
+    </header>
+    <div class="report-body" id="reportBody"></div>
+    <footer class="report-actions">
+      <span class="paper-status" id="reportStatus" role="status"></span>
+      <a class="btn ghost" id="reportFolder" target="_blank" rel="noopener" hidden>Open Drive folder</a>
+      <button type="button" class="btn primary" id="reportDone">Complete job</button>
+    </footer>
+    <input type="file" id="reportFile" accept="image/*" multiple hidden />
+  </dialog>
+
   <!-- Device limit -->
   <dialog id="deviceDialog" class="dialog small device-dialog" aria-labelledby="deviceTitle">
     <h3 id="deviceTitle">Two devices are already signed in</h3>
@@ -499,5 +520,6 @@
   </dialog>
   <script src="drive.js"></script>
   <script src="paper.js"></script>
+  <script src="report.js"></script>
 </body>
 </html>

@@ -789,7 +789,7 @@
         `<a class="btn ghost small" target="_blank" rel="noopener" href="${esc(f.link)}">Open</a>`)).join("");
     const packed = j.kit.filter((k) => k.out).length;
     box.innerHTML = `
-      <span class="brief-status view-status s-${j.status}">${esc(STATUS[j.status])}</span>
+      <span class="brief-status view-status s-${j.status}">${esc(STATUS[j.status])}</span>${j.completedAt ? `<span class="brief-status view-status s-done">Completed ${esc(fmtDay(j.completedAt.slice(0, 10)))}</span>` : ""}
       <h3 class="view-title">${esc(j.title)}</h3>
       ${j.client ? `<p class="view-client">${esc(j.client)}</p>` : ""}
       ${(j.roles || []).length ? `<ul class="view-roles" aria-label="Your role">${j.roles.filter((k) => ROLES[k]).map((k) => `<li>${ROLES[k]}</li>`).join("")}</ul>` : ""}
@@ -798,6 +798,7 @@
         ${place ? row("where", esc(place), "", `<a class="btn ghost small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}">Map</a>`) : ""}
         ${contacts}
         ${papers}
+        ${j.gdrive?.link ? row("note", "Job folder in Google Drive", j.completedAt ? "Filed under Complete event" : "", `<a class="btn ghost small" target="_blank" rel="noopener" href="${esc(j.gdrive.link)}">Open</a>`) : ""}
       </ul>
       <div class="view-fee">
         <p class="view-fee-label">${j.status === "paid" ? "Paid" : isHold(j) ? "Fee if confirmed" : "Fee"}</p>
@@ -810,12 +811,14 @@
       <div class="view-actions">
         ${next ? `<button type="button" class="btn primary" data-next="${next[0]}">${next[1]}</button>` : ""}
         <button type="button" class="btn ghost" data-paper>${j.doc ? `Paperwork, ${esc(j.doc.no)}` : "Create paperwork"}</button>
+        ${isHold(j) ? "" : `<button type="button" class="btn ghost" data-report>${j.completedAt ? "Complete report" : "Complete job"}</button>`}
         <button type="button" class="btn ghost" data-edit>Edit details</button>
       </div>`;
   }
   $("#jobView").addEventListener("click", (e) => {
     if (e.target.closest("[data-edit]")) { jobForm.classList.remove("viewing"); renderJobView(); return; }
     if (e.target.closest("[data-paper]") && original && window.FCPaper) { const id = original.id; jobDialog.close(); window.FCPaper.open(id); return; }
+    if (e.target.closest("[data-report]") && original && window.FCReport) { const id = original.id; jobDialog.close(); window.FCReport.open(id); return; }
     const next = e.target.closest("[data-next]");
     if (!next || !original) return;
     original.status = next.dataset.next;

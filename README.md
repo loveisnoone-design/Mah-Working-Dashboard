@@ -106,12 +106,35 @@ Jobs, rates, reminder settings, paperwork details and saved document versions
 stay the same on both devices and update within a few seconds. Changes made
 offline are merged in when you are back online.
 
+## Completing a job
+
+A confirmed job has a **Complete job** button. It opens the complete report:
+four headings (Setup, Rehearsal, Day, Gears), each with notes and photos as
+proof of work. Photos can be added on any day of the job; they are resized
+and filed in the job's folder in Google Drive. **Complete job** marks the job
+completed and moves its Drive folder to Complete event. **Reopen job** moves
+it back. Completing is separate from invoicing and payment.
+
 ## Google Drive
 
-Paperwork and a weekly backup of the whole calendar are filed in one Google
-account's Drive, under `Show Calendar`. No device signs in to Google: a small
-Apps Script (`backend/Code.gs`) runs in that Google account and does the
-filing, and it only accepts a device that is signed in to the calendar.
+Paperwork, job photos and a weekly backup of the whole calendar are filed in
+one Google account's Drive. No device signs in to Google: a small Apps Script
+(`backend/Code.gs`) runs in that Google account and does the filing, and it
+only accepts a device that is signed in to the calendar.
+
+```text
+Mah freelance app/
+  Show Calendar/
+    <year>/<first day and job name>/     open jobs
+      Quotation/   Invoice/
+      Complete report/Setup | Rehearsal | Day | Gears/
+    Backups/                              12 newest weekly backups
+  <year>/Complete event/<first day and job name>/   after Complete job
+```
+
+A job's folder follows the job: renaming the job renames it, completing moves
+it. Photos are viewable by anyone who has their link, so the app can show
+them; paperwork is not shared.
 
 Set up once, on a computer signed in to that Google account:
 
@@ -124,10 +147,9 @@ Set up once, on a computer signed in to that Google account:
    Google Drive, then **Connect**. The other device picks the link up by
    itself.
 
-Drive then holds `Show Calendar / <year> / <document>.pdf` and
-`Show Calendar / Backups` (the 12 newest weekly backups). **Back up now**
-writes one straight away. If no Drive link is set, Save to Drive falls back to
-signing in with the Google client ID from the Google Calendar settings.
+When the script changes, the app says so under Google Drive: copy the new
+script over the old one, then Deploy, Manage deployments, edit, **New
+version**. The link stays the same.
 
 ## Two looks
 
