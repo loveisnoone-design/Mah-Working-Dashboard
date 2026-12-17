@@ -92,8 +92,10 @@
 .pp-sum { width: 310px; flex: none; display: flex; flex-direction: column; gap: 8px; }
 .pp-sum > div:not(.pp-total) { display: flex; justify-content: space-between; gap: 12px; }
 .pp-sum b { font-variant-numeric: tabular-nums; }
-.pp-total { background: #2F7D5B; color: #fff; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 12.5px; }
-.pp-total strong { font-size: 34px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.pp-total { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; padding-top: 8px; border-top: 1px solid #D6DCE6; }
+.pp-total-line { display: flex; justify-content: space-between; gap: 12px; font-size: 16px; font-weight: 700; border-bottom: 3px double #1F2A44; padding-bottom: 5px; }
+.pp-total .pp-sub { text-align: right; }
+.pp-gap { display: inline-block; width: 190px; }
 .pp-note { font-size: 12px; color: #5B6478; }
 .pp-foot { display: flex; justify-content: space-between; gap: 16px; font-size: 12px; color: #5B6478; border-top: 1px solid #D6DCE6; padding-top: 8px; }
 

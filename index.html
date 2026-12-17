@@ -494,15 +494,29 @@
               <label class="span-2">Address <textarea name="address" rows="2"></textarea></label>
             </div>
           </details>
+          <details open id="payBox">
+            <summary>Payment terms</summary>
+            <div class="form-grid">
+              <label class="span-2">How the client pays
+                <select name="payMode"><option value="deposit">Deposit first, the rest after the job</option><option value="full">Full amount after the job</option></select>
+              </label>
+              <label id="payDepositLabel">Deposit (%) <input type="number" name="payDeposit" min="1" max="100" step="1" inputmode="numeric" /></label>
+              <label>Days to pay after the job <input type="number" name="payDays" min="0" step="1" inputmode="numeric" /></label>
+            </div>
+          </details>
           <details id="profileBox">
             <summary>Your details</summary>
             <div class="form-grid">
-              <label class="span-2">Name or company <input name="p_name" /></label>
+              <label class="span-2">Name (Thai) <input name="p_name" /></label>
+              <label class="span-2">Name (English) <input name="p_nameEn" /></label>
+              <label class="span-2">Address (Thai) <textarea name="p_address" rows="2"></textarea></label>
+              <label class="span-2">Address (English) <textarea name="p_addressEn" rows="2"></textarea></label>
               <label>Phone <input name="p_phone" type="tel" /></label>
               <label>Email <input name="p_email" type="email" /></label>
               <label>Tax ID <input name="p_taxId" inputmode="numeric" /></label>
               <label>Bank <input name="p_bank" /></label>
               <label>Account number <input name="p_account" inputmode="numeric" /></label>
+              <label class="span-2">Account name (if different from your name) <input name="p_accountName" /></label>
               <label>PromptPay number <input name="p_promptpay" inputmode="numeric" /></label>
             </div>
           </details>
