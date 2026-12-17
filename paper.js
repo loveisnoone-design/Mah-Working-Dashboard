@@ -1,7 +1,7 @@
 // Paperwork: a quotation or invoice built from a job, exported as PDF.
 // The document is filled in from the job every time it opens, so days, rates
-// and totals always match the job. Your own details and ID card photo live in
-// a separate store on this device: they never go to Google or into a backup.
+// and totals always match the job. Your own details live in a separate store
+// on this device: they never go to Google or into a backup.
 (() => {
   const FC = window.FC;
   if (!FC) return;
@@ -27,9 +27,11 @@
   // ---------- Your details (this device only) ----------
   const loadProfile = () => { try { return JSON.parse(localStorage.getItem(PROFILE_KEY)) || {}; } catch { return {}; } };
   let profile = loadProfile();
+  // ID card copies are no longer part of the paperwork: drop any photo kept earlier
+  if (profile.idPhoto) { delete profile.idPhoto; try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch {} }
   const saveProfile = () => {
     try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); return true; }
-    catch { FC.toast("That photo is too large to keep on this device. Try a smaller one."); return false; }
+    catch { return false; }
   };
 
   // ---------- Amount in Thai words ----------
@@ -75,7 +77,7 @@
     d.contact ??= (j.contacts || []).find((c) => c.name)?.name || "";
     d.address ??= "";
     d.taxId ??= "";
-    d.includeId ??= true;
+    delete d.includeId;
     d.nos[d.kind] ||= nextNumber(d.kind, FC.parseISO(d.issued).getFullYear());
     d.no = d.nos[d.kind];
     return d;
@@ -128,7 +130,8 @@
   }
   function pctBase() {
     const r = FC.state.rates;
-    return ["ค่าบริการ", r.pctOnExt ? "ค่าล่วงเวลา" : "", r.pctOnPlayback ? "ค่าอุปกรณ์" : ""].filter(Boolean).join(" + ");
+    if (r.pctOnExt && r.pctOnPlayback && r.pctOnTransport) return "ยอดรวมทั้งหมด";
+    return ["ค่าบริการ", r.pctOnExt ? "ค่าล่วงเวลา" : "", r.pctOnPlayback ? "ค่าอุปกรณ์" : "", r.pctOnTransport ? "ค่าเดินทาง" : ""].filter(Boolean).join(" + ");
   }
 
   function terms() {
@@ -217,18 +220,13 @@
         </div>
         ${calc.pct ? `<p class="pp-note">หมายเหตุ: อัตราค่าบริการเป็นยอดสุทธิหลังหักภาษี ณ ที่จ่าย ${whole(FC.state.rates.pct)}% แล้ว กรณีนิติบุคคลหัก ณ ที่จ่าย ผู้ว่าจ้างต้องออกหนังสือรับรองการหักภาษี ณ ที่จ่าย (50 ทวิ) และชำระยอดบวกเพิ่มเพื่อให้ผู้รับจ้างได้รับเงินเต็มจำนวนตามอัตราข้างต้น</p>` : ""}
         <div class="pp-grow"></div>
-        <footer class="pp-foot"><span>เงื่อนไข การลงนามอนุมัติ${d.includeId && me.idPhoto ? " และสำเนาบัตรประชาชน" : ""} อยู่หน้าถัดไป</span><span>1 / 2</span></footer>
+        <footer class="pp-foot"><span>เงื่อนไข และการลงนามอนุมัติ อยู่หน้าถัดไป</span><span>1 / 2</span></footer>
       </div>
     </article>`;
 
     const termsHTML = terms().map(([th, en, items], i) => `
       <section><h3><span>${i + 1}.</span> ${th} <em>(${en})</em></h3><ul>${items.map((t) => `<li>${t}</li>`).join("")}</ul></section>`).join("");
-    const idBox = d.includeId && me.idPhoto ? `
-      <div class="pp-id">
-        <div class="pp-id-photo"><img src="${me.idPhoto}" alt="ID card" /><div class="pp-wm"><div>ใช้สำหรับประกอบการเบิกจ่ายค่าบริการ<br>เอกสารเลขที่ ${esc(d.no)} เท่านั้น</div></div></div>
-        <div class="pp-id-lab">สำเนาบัตรประชาชน รับรองสำเนาถูกต้อง<br><span class="pp-mute">Copy of ID card, certified true copy</span></div>
-        <div class="pp-sign"><div></div><span>ลงชื่อ ( ${or(me.name, "ชื่อ-นามสกุล")} )</span></div>
-      </div>` : `
+    const idBox = `
       <div class="pp-id">
         <div class="pp-id-lab">${invoice ? "ผู้ออกเอกสาร / Issued by" : "ผู้เสนอราคา / Quoted by"}</div>
         <div class="pp-sign tall"><div></div><span>( ${or(me.name, "ชื่อ-นามสกุล")} )</span></div>
@@ -277,7 +275,6 @@
     const v = form.elements.validDays;
     if (d.kind === "invoice") { v.type = "date"; v.value = job.invoiceDue || FC.addDays(d.issued, 15); }
     else { v.type = "number"; v.value = d.validDays; }
-    $("#idRemove").hidden = !profile.idPhoto;
     const tmp = document.createElement("div");
     tmp.innerHTML = pagesHTML(job);
     preview.replaceChildren(...[...tmp.children].map((page) => {
@@ -294,7 +291,6 @@
     const d = job.doc, f = form.elements;
     f.kind.value = d.kind; f.no.value = d.no; f.issued.value = d.issued;
     f.clientName.value = job.client || ""; f.contact.value = d.contact; f.taxId.value = d.taxId; f.address.value = d.address;
-    f.includeId.checked = !!d.includeId;
     for (const key of ["name", "phone", "email", "taxId", "bank", "account", "promptpay"]) f[`p_${key}`].value = profile[key] || "";
     $("#profileBox").open = !profile.name;
   }
@@ -314,28 +310,9 @@
       if (d.kind === "invoice") { if (t.value !== job.invoiceDue) { job.invoiceDue = t.value; FC.markDirty(job); FC.syncSoon(); } }
       else d.validDays = Math.max(1, FC.num(t.value, 15));
     } else if (t.name === "clientName") { job.client = t.value.trim(); FC.markDirty(job); FC.syncSoon(); }
-    else if (t.name === "includeId") d.includeId = t.checked;
     else d[t.name] = t.value.trim();
     FC.save();
     renderPaper();
-  }
-
-  // ID card photo: shrink it, keep it in this browser only
-  function readIdPhoto(file) {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      const scale = Math.min(1, 1200 / img.naturalWidth);
-      const cv = document.createElement("canvas");
-      cv.width = Math.round(img.naturalWidth * scale); cv.height = Math.round(img.naturalHeight * scale);
-      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
-      URL.revokeObjectURL(url);
-      profile.idPhoto = cv.toDataURL("image/jpeg", 0.85);
-      if (!saveProfile()) delete profile.idPhoto;
-      renderPaper();
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); FC.toast("That file could not be read as a photo."); };
-    img.src = url;
   }
 
   // ---------- PDF ----------
@@ -480,8 +457,6 @@
   form.addEventListener("input", onInput);
   form.addEventListener("submit", (e) => e.preventDefault());
   form.addEventListener("click", (e) => { if (e.target.id === "paperEditJob") { const id = close(); FC.openJob(id); } });
-  $("#idFile").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) readIdPhoto(f); });
-  $("#idRemove").addEventListener("click", () => { delete profile.idPhoto; saveProfile(); renderPaper(); });
   $("#paperClose").addEventListener("click", close);
   dialog.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
   $("#paperSave").addEventListener("click", onSave);

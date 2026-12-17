@@ -292,6 +292,7 @@
         </div>
         <label class="check"><input type="checkbox" name="r.pctOnExt" /> Also add the % to the long-day fee</label>
         <label class="check"><input type="checkbox" name="r.pctOnPlayback" /> Also add the % to the playback system</label>
+        <label class="check"><input type="checkbox" name="r.pctOnTransport" /> Also add the % to transport</label>
       </section>
 
       <section class="sub">
@@ -419,18 +420,6 @@
               <label>Account number <input name="p_account" inputmode="numeric" /></label>
               <label>PromptPay number <input name="p_promptpay" inputmode="numeric" /></label>
             </div>
-            <div class="id-row">
-              <div>
-                <b>ID card photo</b>
-                <p class="note">Printed on page 2 with a watermark naming this document. It stays in this browser and is never sent to Google or put in a backup file.</p>
-              </div>
-              <div class="id-actions">
-                <label class="btn ghost" for="idFile">Choose photo</label>
-                <input type="file" id="idFile" accept="image/*" hidden />
-                <button type="button" class="btn ghost danger" id="idRemove" hidden>Remove photo</button>
-              </div>
-            </div>
-            <label class="check"><input type="checkbox" name="includeId" /> Include the ID card copy on this document</label>
           </details>
         </form>
         <div class="paper-preview" id="paperPreview" aria-label="Document preview"></div>

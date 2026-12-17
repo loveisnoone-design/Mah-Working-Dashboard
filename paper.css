@@ -18,9 +18,6 @@
 .paper-form label.check { display: flex; flex-direction: row; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; }
 .paper-form label.check input { width: auto; }
 .paper-sync { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
-.id-row { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-.id-row b { font-size: 14px; }
-.id-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .paper-preview {
   overflow: auto; padding: 16px 12px 24px;
   display: flex; flex-direction: column; align-items: center; gap: 16px;
@@ -117,10 +114,6 @@
 .pp-lines { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: end; }
 .pp-lines i { border-bottom: 1px solid #5B6478; height: 18px; }
 .pp-id { border: 1.5px solid #D6DCE6; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
-.pp-id-photo { position: relative; width: 250px; aspect-ratio: 856 / 540; border-radius: 10px; overflow: hidden; background: #E9EDF2; align-self: center; }
-.pp-id-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.pp-wm { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-.pp-wm div { transform: rotate(-14deg); text-align: center; color: rgba(31, 42, 68, .62); font-size: 12.5px; font-weight: 700; line-height: 1.5; white-space: nowrap; background: rgba(255, 255, 255, .55); padding: 4px 12px; border-radius: 6px; }
 .pp-id-lab { font-size: 13px; font-weight: 700; line-height: 1.4; }
 .pp-id-lab .pp-mute { font-weight: 400; }
 

@@ -44,7 +44,7 @@ Set under **Rates and reminders**. The defaults:
 | Playback system (Mac Studio) | ฿3,500 per day |
 | Travel and dark days | 50% of the day rate |
 
-The 3% is added to the day rate only. Two ticks in settings add it to the long-day fee and the playback system as well.
+The 3% is added to the whole total: day rate, long-day fee, playback system and transport. Ticks in settings can leave any of the last three out.
 
 ## Warnings
 
@@ -83,9 +83,9 @@ overtime, transport and the total. Change the job and the document follows.
 
 - Each document gets a number such as `QT-2026-001`; you can change it.
 - **Share PDF**, **Save PDF** or **Print**. Page 2 carries the terms, the
-  sign-off box and, if you add one, a watermarked copy of your ID card.
-- Your own details and the ID card photo are kept in this browser only. They
-  are not sent to Google and are not part of the backup file.
+  sign-off boxes.
+- Your own details are kept in this browser only. They are not sent to Google
+  and are not part of the backup file.
 
 ## Saved versions
 

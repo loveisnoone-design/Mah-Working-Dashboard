@@ -18,8 +18,10 @@
     transport: 2000,       // overseas jobs, once per job
     playback: 3500,        // Mac Studio playback system, per day
     pct: 3,                // added on top of the day rate
-    pctOnExt: false,
-    pctOnPlayback: false,
+    pctOnExt: true,
+    pctOnPlayback: true,
+    pctOnTransport: true,
+    pctWhole: 1,           // marks that the % now applies to the whole total
     baseHours: 12,
     maxHours: 14,
     extFee: 2000,          // a day longer than baseHours
@@ -55,6 +57,8 @@
     const d = defaultState();
     const out = { ...d, ...s };
     out.rates = { ...d.rates, ...(s.rates || {}) };
+    // The % moved from day rate only to the whole total: switch saved settings over once
+    if (s.rates && !s.rates.pctWhole) Object.assign(out.rates, { pctOnExt: true, pctOnPlayback: true, pctOnTransport: true, pctWhole: 1 });
     out.rates.packages = { ...d.rates.packages, ...(s.rates?.packages || {}) };
     out.rates.dayPct = { ...d.rates.dayPct, ...(s.rates?.dayPct || {}) };
     out.remind = { ...d.remind, ...(s.remind || {}) };
@@ -138,12 +142,14 @@
       (groups[d.type] ||= { n: 0, each: base, pct }).n++;
       perDay[d.date] = (perDay[d.date] || 0) + base + e + p + pctOf(base, e, p);
     }
-    const pctAmount = pctOf(labor, ext, pb);
     const transport = jobTransport(job);
+    const pctTransport = r.pctOnTransport ? (num(r.pct) / 100) * transport : 0;
+    const pctAmount = pctOf(labor, ext, pb) + pctTransport;
     const first = [...job.days].sort(byDate)[0];
-    if (first && transport) perDay[first.date] += transport;
+    if (first && transport) perDay[first.date] += transport + pctTransport;
 
     const lines = [];
+    let pctLine = null;
     for (const type of Object.keys(DAY_TYPES)) {
       const g = groups[type];
       if (!g) continue;
@@ -151,12 +157,14 @@
       lines.push({ label: `${g.n} ${kind} at ${money(g.each)}${g.pct !== 100 ? ` (${g.pct}%)` : ""}`, amount: g.n * g.each });
     }
     if (pctAmount) {
-      const on = ["day rate", r.pctOnExt && ext ? "long days" : "", r.pctOnPlayback && pb ? "playback" : ""].filter(Boolean).join(", ");
-      lines.push({ label: `Plus ${num(r.pct)}% on ${on}`, amount: pctAmount });
+      const all = (r.pctOnExt || !ext) && (r.pctOnPlayback || !pb) && (r.pctOnTransport || !transport);
+      const on = all ? "the total" : ["day rate", r.pctOnExt && ext ? "long days" : "", r.pctOnPlayback && pb ? "playback" : "", r.pctOnTransport && transport ? "transport" : ""].filter(Boolean).join(", ");
+      pctLine = { label: `Plus ${num(r.pct)}% on ${on}`, amount: pctAmount };
     }
     if (ext) lines.push({ label: `${extDays} long day${extDays > 1 ? "s" : ""} (over ${num(r.baseHours)} hr) at ${money(r.extFee)}`, amount: ext });
     if (pb) lines.push({ label: `Playback system, ${pbDays} day${pbDays > 1 ? "s" : ""} at ${money(r.playback)}`, amount: pb });
     if (transport) lines.push({ label: "Transport", amount: transport });
+    if (pctLine) lines.push(pctLine);
     return { lines, total: labor + ext + pb + pctAmount + transport, perDay, parts: { rate, groups, labor, ext, pb, extDays, pbDays, pctAmount, transport } };
   }
 
@@ -1057,7 +1065,7 @@
   const settingsForm = $("#settingsForm");
   const RATE_FIELDS = {
     "r.small": ["packages", "small"], "r.big": ["packages", "big"], "r.oversea": ["packages", "oversea"],
-    "r.transport": ["transport"], "r.playback": ["playback"], "r.pct": ["pct"], "r.pctOnExt": ["pctOnExt"], "r.pctOnPlayback": ["pctOnPlayback"],
+    "r.transport": ["transport"], "r.playback": ["playback"], "r.pct": ["pct"], "r.pctOnExt": ["pctOnExt"], "r.pctOnPlayback": ["pctOnPlayback"], "r.pctOnTransport": ["pctOnTransport"],
     "r.baseHours": ["baseHours"], "r.maxHours": ["maxHours"], "r.extFee": ["extFee"],
     "r.travelPct": ["dayPct", "travel"], "r.darkPct": ["dayPct", "dark"], "r.turnaround": ["turnaround"],
   };
