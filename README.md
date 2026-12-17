@@ -82,6 +82,9 @@ filled in from the job: client, venue, dates, each kind of day, playback,
 overtime, transport and the total. Change the job and the document follows.
 
 - Each document gets a number such as `QT-2026-001`; you can change it.
+- **Language**: Thai (with small English labels) or English throughout,
+  including the terms, dates and the amount in words. English copies are
+  named and filed with `EN` so both can be kept.
 - **Payment terms** on a quotation: a deposit (any percentage) with the rest
   due a set number of days after the job, or the full amount after the job.
   The payment box and term 5 on page 2 follow the choice.

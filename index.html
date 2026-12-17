@@ -486,6 +486,9 @@
             <label>Document
               <select name="kind"><option value="quote">Quotation</option><option value="invoice">Invoice</option></select>
             </label>
+            <label>Language
+              <select name="lang"><option value="th">Thai</option><option value="en">English</option></select>
+            </label>
             <label>Number <input name="no" /></label>
             <label>Issued <input type="date" name="issued" /></label>
             <label id="validLabel">Valid for (days) <input type="number" name="validDays" min="1" step="1" inputmode="numeric" /></label>
@@ -520,6 +523,7 @@
               <label>Email <input name="p_email" type="email" /></label>
               <label>Tax ID <input name="p_taxId" inputmode="numeric" /></label>
               <label>Bank <input name="p_bank" /></label>
+              <label>Bank (English) <input name="p_bankEn" /></label>
               <label>Account number <input name="p_account" inputmode="numeric" /></label>
               <label class="span-2">Account name (if different from your name) <input name="p_accountName" /></label>
               <label>PromptPay number <input name="p_promptpay" inputmode="numeric" /></label>

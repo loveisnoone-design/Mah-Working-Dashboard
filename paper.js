@@ -13,6 +13,12 @@
     invoice: { th: "ใบแจ้งหนี้", en: "Invoice", prefix: "INV" },
   };
   const TH_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+  const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const TYPE_EN = { show: "Show", setup: "Load-in / rehearsal", travel: "Travel", dark: "Dark day" };
+  // Document language: Thai (with small English labels) or English throughout
+  let EN = false;
+  const t = (th, en) => (EN ? en : th);
+  const both = (th, en) => (EN ? en : `${th} / ${en}`);
   const TYPE_TH = { show: "Show", setup: "Load-in / ซ้อม", travel: "เดินทาง", dark: "Dark day" };
 
   const dialog = $("#paperDialog"), form = $("#paperForm"), preview = $("#paperPreview"), status = $("#paperStatus");
@@ -21,7 +27,7 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   const amt = (n) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const whole = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
-  const thDate = (isoDate) => { const d = FC.parseISO(isoDate); return `${d.getDate()} ${TH_MONTHS[d.getMonth()]} ${d.getFullYear() + 543}`; };
+  const thDate = (isoDate) => { const d = FC.parseISO(isoDate); return EN ? `${d.getDate()} ${EN_MONTHS[d.getMonth()]} ${d.getFullYear()}` : `${d.getDate()} ${TH_MONTHS[d.getMonth()]} ${d.getFullYear() + 543}`; };
   const byDate = (a, b) => a.date.localeCompare(b.date);
 
   // ---------- Your details: part of the calendar, so they sync with everything else ----------
@@ -56,7 +62,23 @@
     }
     return out;
   }
+  function englishNumber(n) {
+    const A = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+    const B = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+    if (n < 20) return A[n];
+    if (n < 100) return B[Math.floor(n / 10)] + (n % 10 ? "-" + A[n % 10] : "");
+    if (n < 1000) return A[Math.floor(n / 100)] + " hundred" + (n % 100 ? " " + englishNumber(n % 100) : "");
+    for (const [size, name] of [[1e9, "billion"], [1e6, "million"], [1e3, "thousand"]]) {
+      if (n >= size) return englishNumber(Math.floor(n / size)) + " " + name + (n % size ? " " + englishNumber(n % size) : "");
+    }
+    return "";
+  }
   function bahtText(value) {
+    if (EN) {
+      const st = Math.round(value * 100), b = Math.floor(st / 100), s2 = st % 100;
+      const text = `${englishNumber(b)} baht${s2 ? ` and ${englishNumber(s2)} satang` : " only"}`;
+      return text[0].toUpperCase() + text.slice(1);
+    }
     const satang = Math.round(value * 100);
     const baht = Math.floor(satang / 100), st = satang % 100;
     return (baht ? thaiNumber(baht) + "บาท" : st ? "" : "ศูนย์บาท") + (st ? thaiNumber(st) + "สตางค์" : "ถ้วน");
@@ -83,6 +105,7 @@
     d.address ??= "";
     d.taxId ??= "";
     delete d.includeId;
+    d.lang = d.lang === "en" ? "en" : "th";
     d.pay ||= {};
     d.pay.mode = d.pay.mode === "full" ? "full" : "deposit";
     d.pay.depositPct = Math.min(100, Math.max(1, FC.num(d.pay.depositPct, 50)));
@@ -95,17 +118,17 @@
   // ---------- Rows, straight from the job ----------
   function dateList(days) {
     const ds = [...days].sort(byDate).map((d) => FC.parseISO(d.date));
-    return ds.map((d, i) => (i === ds.length - 1 || ds[i + 1].getMonth() !== d.getMonth() ? `${d.getDate()} ${TH_MONTHS[d.getMonth()]}` : d.getDate())).join(", ");
+    return ds.map((d, i) => (i === ds.length - 1 || ds[i + 1].getMonth() !== d.getMonth() ? `${d.getDate()} ${(EN ? EN_MONTHS : TH_MONTHS)[d.getMonth()]}` : d.getDate())).join(", ");
   }
   function dateRange(days) {
-    if (!days.length) return "ยังไม่ระบุวัน";
+    if (!days.length) return t("ยังไม่ระบุวัน", "No dates yet");
     const s = [...days].sort(byDate);
     const a = FC.parseISO(s[0].date), b = FC.parseISO(s[s.length - 1].date);
     const n = new Set(s.map((d) => d.date)).size;
-    const count = ` (${n} วัน)`;
+    const count = EN ? ` (${n} day${n === 1 ? "" : "s"})` : ` (${n} วัน)`;
     if (s[0].date === s[s.length - 1].date) return thDate(s[0].date) + count;
     if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) return `${a.getDate()}–${thDate(s[s.length - 1].date)}` + count;
-    return `${a.getDate()} ${TH_MONTHS[a.getMonth()]} – ${thDate(s[s.length - 1].date)}` + count;
+    return `${a.getDate()} ${(EN ? EN_MONTHS : TH_MONTHS)[a.getMonth()]} – ${thDate(s[s.length - 1].date)}` + count;
   }
   function rowsFor(j) {
     const r = FC.state.rates, c = FC.jobCalc(j), p = c.parts;
@@ -116,35 +139,58 @@
       const g = p.groups[type];
       const days = j.days.filter((d) => d.type === type);
       rows.push({
-        th: `ค่าบริการควบคุมระบบภาพ ${FC.num(r.baseHours)} ชม./วัน`, en: "Video system operation",
-        sub: `${system}, ${TYPE_TH[type]}${g.pct !== 100 ? ` คิด ${g.pct}%` : ""}: ${dateList(days)}`,
+        th: `ค่าบริการควบคุมระบบภาพ ${FC.num(r.baseHours)} ชม./วัน`, en: "Video system operation", enFull: `Video system operation, ${FC.num(r.baseHours)} hr/day`,
+        sub: `${system}, ${t(TYPE_TH[type], TYPE_EN[type])}${g.pct !== 100 ? t(` คิด ${g.pct}%`, ` at ${g.pct}%`) : ""}: ${dateList(days)}`,
         qty: g.n, each: g.each, total: g.n * g.each,
       });
     }
     if (p.pb) rows.push({
       th: "ค่าอุปกรณ์ระบบ Playback", en: "Equipment rental",
-      sub: `Personal playback system kit: Mac Studio M5 Ultra พร้อมซอฟต์แวร์และชุดสายสัญญาณ: ${dateList(j.days.filter((d) => d.playback))}`,
+      enFull: "Playback system rental",
+      sub: `Personal playback system kit: Mac Studio M5 Ultra ${t("พร้อมซอฟต์แวร์และชุดสายสัญญาณ", "with software and signal cables")}: ${dateList(j.days.filter((d) => d.playback))}`,
       qty: p.pbDays, each: FC.num(r.playback), total: p.pb,
     });
     if (p.ext) rows.push({
       th: "ค่าล่วงเวลา", en: "Overtime",
-      sub: `เกิน ${FC.num(r.baseHours)} ชม. สูงสุด ${FC.num(r.maxHours)} ชม./วัน เหมาจ่าย: ${dateList(j.days.filter((d) => { const h = FC.dayHours(d); return h != null && h > FC.num(r.baseHours); }))}`,
+      sub: `${t(`เกิน ${FC.num(r.baseHours)} ชม. สูงสุด ${FC.num(r.maxHours)} ชม./วัน เหมาจ่าย`, `Over ${FC.num(r.baseHours)} hr, up to ${FC.num(r.maxHours)} hr/day, flat fee`)}: ${dateList(j.days.filter((d) => { const h = FC.dayHours(d); return h != null && h > FC.num(r.baseHours); }))}`,
       qty: p.extDays, each: FC.num(r.extFee), total: p.ext,
     });
     if (p.transport) rows.push({
       th: "ค่าเดินทางและขนส่ง", en: "Transport allowance",
-      sub: "เดินทางและขนย้ายอุปกรณ์ ไป-กลับสนามบิน", qty: 1, unit: "ทริป", each: p.transport, total: p.transport,
+      sub: t("เดินทางและขนย้ายอุปกรณ์ ไป-กลับสนามบิน", "Travel and equipment transfer to and from the airport"), qty: 1, unit: "ทริป", each: p.transport, total: p.transport,
     });
     return { rows, subtotal: p.labor + p.ext + p.pb + p.transport, pct: p.pctAmount, total: c.total };
   }
   function pctBase() {
     const r = FC.state.rates;
-    if (r.pctOnExt && r.pctOnPlayback && r.pctOnTransport) return "ยอดรวมทั้งหมด";
-    return ["ค่าบริการ", r.pctOnExt ? "ค่าล่วงเวลา" : "", r.pctOnPlayback ? "ค่าอุปกรณ์" : "", r.pctOnTransport ? "ค่าเดินทาง" : ""].filter(Boolean).join(" + ");
+    if (r.pctOnExt && r.pctOnPlayback && r.pctOnTransport) return t("ยอดรวมทั้งหมด", "the whole subtotal");
+    return [t("ค่าบริการ", "service fee"), r.pctOnExt ? t("ค่าล่วงเวลา", "overtime") : "", r.pctOnPlayback ? t("ค่าอุปกรณ์", "equipment") : "", r.pctOnTransport ? t("ค่าเดินทาง", "transport") : ""].filter(Boolean).join(" + ");
   }
 
   function terms(pay = { mode: "deposit", depositPct: 50, days: 15 }) {
     const r = FC.state.rates, m = whole;
+    if (EN) return [
+      ["Working Hours & Overtime", "", [
+        `The standard rate covers ${m(r.baseHours)} working hours per day (including a 1-hour meal break), counted from call time to wrap time.`,
+        `Work beyond ${m(r.baseHours)} hours is charged a flat overtime fee of ${m(r.extFee)} baht per day. Working time is limited to ${m(r.maxHours)} hours per day, for safety and for reliable operation of the system on site.`]],
+      ["System Classification", "", [
+        `Small System (${m(r.packages.small)} baht/day): basic video operation, playback or one small switcher system (such as Resolume, Millumin, Roland, ATEM).`,
+        `Big System (${m(r.packages.big)} baht/day): large screen management, multi-screen or multi-projector blends, or systems that need specialist skills (such as Barco E2, Analog Way LivePremier, Disguise).`,
+        `Oversea (${m(r.packages.oversea)} baht/day): any work outside Thailand.`]],
+      ["Oversea Logistics", "", [
+        "The client covers all travel costs: return flights (at least 30 kg checked baggage for equipment), a single-occupancy hotel room near the venue, meals during the work, and local transport on site.",
+        `Travel and equipment transfer within Thailand to and from the airport is charged an additional ${m(r.transport)} baht per trip.`,
+        `Travel days and dark days with no setup or show are charged at ${m(r.dayPct.travel)}% of the normal day rate.`]],
+      ["Equipment Liability", "", [
+        "The client provides stable power (clean power / UPS) at the control position (FOH) and a working area safe from water, humidity and heat.",
+        "If the provider's equipment (Mac Studio M5 Ultra and peripherals) is damaged by on-site power, by an accident caused by the client's crew, or by a natural event at the venue, the client agrees to pay for the repair or replacement at actual value."]],
+      ["Payment & Cancellation", "", pay.mode === "full" ? [
+        `Full payment: within ${m(pay.days)} days of the end of the job and receipt of the invoice, or as agreed.`,
+        "Cancellation: if cancelled less than 48 hours before the job starts, the client pays the full fee (100%)."] : [
+        `Deposit ${m(pay.depositPct)}%: paid in advance to confirm the booking, at least 7 days before the job starts (or before the travel day for overseas work), or as agreed.`,
+        ...(pay.depositPct < 100 ? [`Balance ${m(100 - pay.depositPct)}%: within ${m(pay.days)} days of the end of the job and receipt of the invoice, or as agreed.`] : []),
+        `Cancellation: if cancelled less than 7 days before the job starts, the ${m(pay.depositPct)}% deposit is not refunded. If cancelled less than 48 hours before the job starts, the client pays the full fee (100%).`]],
+    ];
     return [
       ["ชั่วโมงการทำงานและค่าล่วงเวลา", "Working Hours & Overtime", [
         `อัตราค่าบริการปกติครอบคลุมเวลาทำงาน ${m(r.baseHours)} ชั่วโมงต่อวัน (รวมเวลาพักรับประทานอาหาร 1 ชั่วโมง) นับตั้งแต่เวลาเรียกตัว (Call Time) จนถึงเวลาเสร็จสิ้นภารกิจ (Wrap Time)`,
@@ -174,7 +220,9 @@
   const or = (value, placeholder) => (value ? esc(value) : blank(placeholder));
 
   function pagesHTML(j, version) {
-    const d = j.doc, k = KINDS[d.kind], calc = rowsFor(j);
+    const d = j.doc, k = KINDS[d.kind];
+    EN = d.lang === "en";
+    const calc = rowsFor(j);
     const invoice = d.kind === "invoice";
     const until = FC.addDays(d.issued, FC.num(d.validDays, 15));
     const due = j.invoiceDue || FC.addDays(d.issued, 15);
@@ -185,81 +233,81 @@
 
     const rows = calc.rows.map((r) => `
       <tr>
-        <th scope="row"><b>${r.th}</b> <span class="pp-mute">/ ${r.en}</span><br><span class="pp-sub">${esc(r.sub)}</span></th>
+        <th scope="row">${EN ? `<b>${r.enFull || r.en}</b>` : `<b>${r.th}</b> <span class="pp-mute">/ ${r.en}</span>`}<br><span class="pp-sub">${esc(r.sub)}</span></th>
         <td>${r.qty}</td><td>${amt(r.each)}</td><td><b>${amt(r.total)}</b></td>
-      </tr>`).join("") || `<tr><th scope="row" colspan="4" class="pp-mute">ยังไม่มีวันทำงานในงานนี้ เพิ่มวันในหน้ารายละเอียดงานก่อน</th></tr>`;
+      </tr>`).join("") || `<tr><th scope="row" colspan="4" class="pp-mute">${t("ยังไม่มีวันทำงานในงานนี้ เพิ่มวันในหน้ารายละเอียดงานก่อน", "This job has no working days yet. Add days in the job first.")}</th></tr>`;
 
     const pay = invoice ? `
-      <div class="pp-step"><i class="on">฿</i><div><b>ยอดที่ต้องชำระ : ${amt(calc.total)} บาท</b><br><span class="pp-mute">ภายใน ${thDate(due)}</span></div></div>` : `
-      ${pm.mode === "full" ? `<div class="pp-step"><i class="on">฿</i><div><b>ชำระเต็มจำนวน : ${amt(calc.total)} บาท</b><br><span class="pp-mute">ภายใน ${whole(pm.days)} วันหลังจบงานและได้รับใบแจ้งหนี้</span></div></div>` : `
-      <div class="pp-step"><i class="on">1</i><div><b>มัดจำ ${whole(pm.depositPct)}% : ${amt(deposit)} บาท</b><br><span class="pp-mute">ภายใน ${thDate(until)} เพื่อยืนยันคิวงาน</span></div></div>
-      ${pm.depositPct < 100 ? `<div class="pp-step"><i>2</i><div><b>ส่วนที่เหลือ ${whole(100 - pm.depositPct)}% : ${amt(calc.total - deposit)} บาท</b><br><span class="pp-mute">ภายใน ${whole(pm.days)} วันหลังจบงานและได้รับใบแจ้งหนี้</span></div></div>` : ""}`}`;
+      <div class="pp-step"><i class="on">฿</i><div><b>${t("ยอดที่ต้องชำระ", "Amount due")} : ${amt(calc.total)} ${t("บาท", "THB")}</b><br><span class="pp-mute">${t("ภายใน", "By")} ${thDate(due)}</span></div></div>` : `
+      ${pm.mode === "full" ? `<div class="pp-step"><i class="on">฿</i><div><b>${t("ชำระเต็มจำนวน", "Full payment")} : ${amt(calc.total)} ${t("บาท", "THB")}</b><br><span class="pp-mute">${t(`ภายใน ${whole(pm.days)} วันหลังจบงานและได้รับใบแจ้งหนี้`, `Within ${whole(pm.days)} days of the end of the job and receipt of the invoice`)}</span></div></div>` : `
+      <div class="pp-step"><i class="on">1</i><div><b>${t("มัดจำ", "Deposit")} ${whole(pm.depositPct)}% : ${amt(deposit)} ${t("บาท", "THB")}</b><br><span class="pp-mute">${t(`ภายใน ${thDate(until)} เพื่อยืนยันคิวงาน`, `By ${thDate(until)}, to confirm the booking`)}</span></div></div>
+      ${pm.depositPct < 100 ? `<div class="pp-step"><i>2</i><div><b>${t("ส่วนที่เหลือ", "Balance")} ${whole(100 - pm.depositPct)}% : ${amt(calc.total - deposit)} ${t("บาท", "THB")}</b><br><span class="pp-mute">${t(`ภายใน ${whole(pm.days)} วันหลังจบงานและได้รับใบแจ้งหนี้`, `Within ${whole(pm.days)} days of the end of the job and receipt of the invoice`)}</span></div></div>` : ""}`}`;
 
     const page1 = `
     <article class="a4" data-page="1">
       <header class="pp-band">
-        <div><h1>${k.th}</h1><div class="pp-band-en">${k.en}</div></div>
-        <div class="pp-band-meta"><b>${esc(d.no)}</b>${version ? `<span>ฉบับที่ ${version} / Version ${version}</span>` : ""}<span>ออกวันที่ ${thDate(d.issued)}</span><span>${invoice ? `ครบกำหนดชำระ ${thDate(due)}` : `ยืนราคาถึง ${thDate(until)}`}</span></div>
+        <div><h1>${EN ? k.en : k.th}</h1>${EN ? "" : `<div class="pp-band-en">${k.en}</div>`}</div>
+        <div class="pp-band-meta"><b>${esc(d.no)}</b>${version ? `<span>${t(`ฉบับที่ ${version} / Version ${version}`, `Version ${version}`)}</span>` : ""}<span>${t("ออกวันที่", "Issued")} ${thDate(d.issued)}</span><span>${invoice ? `${t("ครบกำหนดชำระ", "Payment due")} ${thDate(due)}` : `${t("ยืนราคาถึง", "Valid until")} ${thDate(until)}`}</span></div>
       </header>
       <div class="pp-body">
         <div class="pp-parties">
-          <div><div class="pp-lab">จาก / From</div><div class="pp-name">${or(me.name, "ชื่อ-นามสกุล ของคุณ")}</div>${me.nameEn ? `<div>${esc(me.nameEn)}</div>` : ""}
-            ${me.address ? `<div class="pp-mute pp-pre">${esc(me.address)}</div>` : ""}${me.addressEn ? `<div class="pp-mute pp-pre">${esc(me.addressEn)}</div>` : ""}${me.phone ? `<div class="pp-mute">Tel : ${esc(me.phone)}</div>` : ""}${me.taxId ? `<div class="pp-mute">เลขประจำตัวผู้เสียภาษี / Tax ID : ${esc(me.taxId)}</div>` : ""}${me.email ? `<div class="pp-mute">${esc(me.email)}</div>` : ""}</div>
-          <div><div class="pp-lab">ถึง / To</div><div class="pp-name">${or(j.client, "ชื่อลูกค้า")}</div>${d.contact ? `<div>ผู้ติดต่อ: ${esc(d.contact)}</div>` : ""}
+          <div><div class="pp-lab">${both("จาก", "From")}</div><div class="pp-name">${or(EN ? me.nameEn || me.name : me.name, t("ชื่อ-นามสกุล ของคุณ", "Your name"))}</div>${!EN && me.nameEn ? `<div>${esc(me.nameEn)}</div>` : ""}
+            ${me.address && !(EN && me.addressEn) ? `<div class="pp-mute pp-pre">${esc(me.address)}</div>` : ""}${me.addressEn ? `<div class="pp-mute pp-pre">${esc(me.addressEn)}</div>` : ""}${me.phone ? `<div class="pp-mute">Tel : ${esc(me.phone)}</div>` : ""}${me.taxId ? `<div class="pp-mute">${both("เลขประจำตัวผู้เสียภาษี", "Tax ID")} : ${esc(me.taxId)}</div>` : ""}${me.email ? `<div class="pp-mute">${esc(me.email)}</div>` : ""}</div>
+          <div><div class="pp-lab">${both("ถึง", "To")}</div><div class="pp-name">${or(j.client, t("ชื่อลูกค้า", "Client name"))}</div>${d.contact ? `<div>${t("ผู้ติดต่อ", "Contact")}: ${esc(d.contact)}</div>` : ""}
             ${d.address ? `<div class="pp-mute pp-pre">${esc(d.address)}</div>` : ""}${d.taxId ? `<div class="pp-mute">Tax ID ${esc(d.taxId)}</div>` : ""}</div>
         </div>
         <div class="pp-project">
-          <div><div class="pp-lab">ชื่องาน / Project</div><b>${or(j.title, "ชื่องาน")}</b></div>
-          <div><div class="pp-lab">สถานที่ / Venue</div><b>${venue ? esc(venue) : "–"}</b></div>
-          <div><div class="pp-lab">วันที่ปฏิบัติงาน / Dates</div><b>${dateRange(j.days)}</b></div>
-          ${(j.roles || []).length ? `<div class="pp-roles"><div class="pp-lab">หน้าที่ / Role</div><b>${j.roles.filter((k) => FC.ROLES[k]).map((k) => FC.ROLES[k]).join(", ")}</b></div>` : ""}
+          <div><div class="pp-lab">${both("ชื่องาน", "Project")}</div><b>${or(j.title, t("ชื่องาน", "Project name"))}</b></div>
+          <div><div class="pp-lab">${both("สถานที่", "Venue")}</div><b>${venue ? esc(venue) : "–"}</b></div>
+          <div><div class="pp-lab">${both("วันที่ปฏิบัติงาน", "Dates")}</div><b>${dateRange(j.days)}</b></div>
+          ${(j.roles || []).length ? `<div class="pp-roles"><div class="pp-lab">${both("หน้าที่", "Role")}</div><b>${j.roles.filter((k) => FC.ROLES[k]).map((k) => FC.ROLES[k]).join(", ")}</b></div>` : ""}
         </div>
         <table class="pp-table">
-          <thead><tr><th scope="col">รายการ / Description</th><th scope="col">จำนวน / Qty</th><th scope="col">ราคาต่อหน่วย</th><th scope="col">รวม (THB)</th></tr></thead>
+          <thead><tr><th scope="col">${both("รายการ", "Description")}</th><th scope="col">${both("จำนวน", "Qty")}</th><th scope="col">${t("ราคาต่อหน่วย", "Unit price")}</th><th scope="col">${t("รวม (THB)", "Amount (THB)")}</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
         <div class="pp-money">
           <div class="pp-pay">
-            <div class="pp-lab">การชำระเงิน / Payment</div>${pay}
-            <div class="pp-bank">${me.bank || me.account ? `<b>${esc([me.bank ? `ธนาคาร ${me.bank.replace(/^ธนาคาร\s*/, "")}` : "", me.account ? `เลขบัญชี ${me.account}` : ""].filter(Boolean).join(" "))}</b><br>${esc(me.accountName || me.name || "")}<br>` : ""}${me.promptpay ? `<span class="pp-mute">พร้อมเพย์ ${esc(me.promptpay)}</span>` : ""}${!me.bank && !me.account && !me.promptpay ? blank("เพิ่มบัญชีธนาคารใน Your details") : ""}</div>
+            <div class="pp-lab">${both("การชำระเงิน", "Payment")}</div>${pay}
+            <div class="pp-bank">${me.bank || me.account ? `<b>${esc([me.bank ? (EN ? `Bank: ${me.bankEn || me.bank}` : `ธนาคาร ${me.bank.replace(/^ธนาคาร\s*/, "")}`) : "", me.account ? `${t("เลขบัญชี", "Account no.")} ${me.account}` : ""].filter(Boolean).join(EN ? ", " : " "))}</b><br>${esc(EN ? me.accountNameEn || me.nameEn || me.accountName || me.name || "" : me.accountName || me.name || "")}<br>` : ""}${me.promptpay ? `<span class="pp-mute">${t("พร้อมเพย์", "PromptPay")} ${esc(me.promptpay)}</span>` : ""}${!me.bank && !me.account && !me.promptpay ? blank(t("เพิ่มบัญชีธนาคารใน Your details", "Add your bank account in Your details")) : ""}</div>
           </div>
           <div class="pp-sum">
-            <div><span>รวมค่าบริการและอุปกรณ์ <span class="pp-mute">Subtotal</span></span><b>${amt(calc.subtotal)}</b></div>
-            ${calc.pct ? `<div><span>ภาษีหัก ณ ที่จ่าย ${whole(FC.state.rates.pct)}% <span class="pp-mute">Gross-up</span><br><span class="pp-sub">คิดจาก${pctBase()}</span></span><b>${amt(calc.pct)}</b></div>` : ""}
-            <div class="pp-total"><div class="pp-total-line"><span>ยอดรวมทั้งหมด <span class="pp-mute">Total</span></span><b>${amt(calc.total)}</b></div><div class="pp-sub">${bahtText(calc.total)}</div></div>
+            <div><span>${EN ? "Subtotal" : `รวมค่าบริการและอุปกรณ์ <span class="pp-mute">Subtotal</span>`}</span><b>${amt(calc.subtotal)}</b></div>
+            ${calc.pct ? `<div><span>${EN ? `Withholding tax ${whole(FC.state.rates.pct)}% gross-up` : `ภาษีหัก ณ ที่จ่าย ${whole(FC.state.rates.pct)}% <span class="pp-mute">Gross-up</span>`}<br><span class="pp-sub">${t("คิดจาก", "On ")}${pctBase()}</span></span><b>${amt(calc.pct)}</b></div>` : ""}
+            <div class="pp-total"><div class="pp-total-line"><span>${EN ? "Total" : `ยอดรวมทั้งหมด <span class="pp-mute">Total</span>`}</span><b>${amt(calc.total)}</b></div><div class="pp-sub">${bahtText(calc.total)}</div></div>
           </div>
         </div>
-        ${calc.pct ? `<p class="pp-note">หมายเหตุ: อัตราค่าบริการเป็นยอดสุทธิหลังหักภาษี ณ ที่จ่าย ${whole(FC.state.rates.pct)}% แล้ว กรณีนิติบุคคลหัก ณ ที่จ่าย ผู้ว่าจ้างต้องออกหนังสือรับรองการหักภาษี ณ ที่จ่าย (50 ทวิ) และชำระยอดบวกเพิ่มเพื่อให้ผู้รับจ้างได้รับเงินเต็มจำนวนตามอัตราข้างต้น</p>` : ""}
+        ${calc.pct ? `<p class="pp-note">${t(`หมายเหตุ: อัตราค่าบริการเป็นยอดสุทธิหลังหักภาษี ณ ที่จ่าย ${whole(FC.state.rates.pct)}% แล้ว กรณีนิติบุคคลหัก ณ ที่จ่าย ผู้ว่าจ้างต้องออกหนังสือรับรองการหักภาษี ณ ที่จ่าย (50 ทวิ) และชำระยอดบวกเพิ่มเพื่อให้ผู้รับจ้างได้รับเงินเต็มจำนวนตามอัตราข้างต้น`, `Note: the rates are net of ${whole(FC.state.rates.pct)}% withholding tax. Where a company withholds tax, the client issues a withholding tax certificate (50 Tawi) and pays the grossed-up amount, so that the provider receives the full rates above.`)}</p>` : ""}
         <div class="pp-grow"></div>
-        <footer class="pp-foot"><span>เงื่อนไข และการลงนามอนุมัติ อยู่หน้าถัดไป</span><span>1 / 2</span></footer>
+        <footer class="pp-foot"><span>${t("เงื่อนไข และการลงนามอนุมัติ อยู่หน้าถัดไป", "Terms and sign-off are on the next page")}</span><span>1 / 2</span></footer>
       </div>
     </article>`;
 
     const termsHTML = terms(pm).map(([th, en, items], i) => `
-      <section><h3><span>${i + 1}.</span> ${th} <em>(${en})</em></h3><ul>${items.map((t) => `<li>${t}</li>`).join("")}</ul></section>`).join("");
+      <section><h3><span>${i + 1}.</span> ${th}${en ? ` <em>(${en})</em>` : ""}</h3><ul>${items.map((t) => `<li>${t}</li>`).join("")}</ul></section>`).join("");
     const idBox = `
       <div class="pp-id">
-        <div class="pp-id-lab">${invoice ? "ผู้ออกเอกสาร / Issued by" : "ผู้เสนอราคา / Quoted by"}</div>
-        <div class="pp-sign tall"><div></div><span>( ${or(me.name, "ชื่อ-นามสกุล")} )</span></div>
-        <div class="pp-mute">วันที่ ${thDate(d.issued)}</div>
+        <div class="pp-id-lab">${invoice ? both("ผู้ออกเอกสาร", "Issued by") : both("ผู้เสนอราคา", "Quoted by")}</div>
+        <div class="pp-sign tall"><div></div><span>( ${or(EN ? me.nameEn || me.name : me.name, t("ชื่อ-นามสกุล", "Name"))} )</span></div>
+        <div class="pp-mute">${t("วันที่", "Date")} ${thDate(d.issued)}</div>
       </div>`;
 
     const page2 = `
     <article class="a4" data-page="2">
-      <header class="pp-band slim"><h2>เงื่อนไขและข้อตกลง <em>Terms &amp; Conditions</em></h2><span>${esc(d.no)}${version ? ` v${version}` : ""}</span></header>
+      <header class="pp-band slim"><h2>${EN ? "Terms &amp; Conditions" : `เงื่อนไขและข้อตกลง <em>Terms &amp; Conditions</em>`}</h2><span>${esc(d.no)}${version ? ` v${version}` : ""}</span></header>
       <div class="pp-body">
         <div class="pp-terms">${termsHTML}</div>
         <div class="pp-grow"></div>
         <div class="pp-closing">
           <div class="pp-accept">
-            <b>อนุมัติสั่งจ้าง / Accepted by</b>
+            <b>${both("อนุมัติสั่งจ้าง", "Accepted by")}</b>
             <div class="pp-sign tall"><div></div><span>( <span class="pp-gap"></span> )</span></div>
-            <div class="pp-lines"><span>ตำแหน่ง</span><i></i><span>วันที่</span><i></i></div>
-            <div class="pp-sub">${pm.mode === "full" || invoice ? "ลงนามแล้วส่งกลับ เพื่อยืนยันคิวงาน" : "ลงนามแล้วส่งกลับพร้อมหลักฐานการโอนมัดจำ เพื่อยืนยันคิวงาน"}</div>
+            <div class="pp-lines"><span>${t("ตำแหน่ง", "Position")}</span><i></i><span>${t("วันที่", "Date")}</span><i></i></div>
+            <div class="pp-sub">${pm.mode === "full" || invoice ? t("ลงนามแล้วส่งกลับ เพื่อยืนยันคิวงาน", "Sign and return to confirm the booking.") : t("ลงนามแล้วส่งกลับพร้อมหลักฐานการโอนมัดจำ เพื่อยืนยันคิวงาน", "Sign and return with proof of the deposit transfer to confirm the booking.")}</div>
           </div>
           ${idBox}
         </div>
-        <footer class="pp-foot"><span>${[me.name, me.phone, me.email].filter(Boolean).map(esc).join(" | ") || "&nbsp;"}</span><span>2 / 2</span></footer>
+        <footer class="pp-foot"><span>${[EN ? me.nameEn || me.name : me.name, me.phone, me.email].filter(Boolean).map(esc).join(" | ") || "&nbsp;"}</span><span>2 / 2</span></footer>
       </div>
     </article>`;
     return page1 + page2;
@@ -277,11 +325,13 @@
   }
   const versionsHere = () => (job.doc.versions || []).filter((v) => v.no === job.doc.no);
   const pagesNow = () => (viewing ? viewing.html : pagesHTML(job));
-  const driveKey = () => (viewing ? `${viewing.no} v${viewing.n}` : job.doc.no);
+  // English copies are named and filed apart from the Thai ones
+  const langTag = () => ((viewing ? viewing.lang : job.doc.lang) === "en" ? " EN" : "");
+  const driveKey = () => (viewing ? `${viewing.no} v${viewing.n}` : job.doc.no) + langTag();
   function renderVersions() {
     const list = versionsHere();
     if (viewing && !list.some((v) => v.id === viewing.id)) viewing = null;
-    const fmt = (v) => `Version ${v.n}, ${new Date(v.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}, ${FC.money(v.total)}`;
+    const fmt = (v) => `Version ${v.n}${v.lang === "en" ? " EN" : ""}, ${new Date(v.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}, ${FC.money(v.total)}`;
     $("#paperVersion").innerHTML = `<option value="">Working copy, follows the job</option>` + list.map((v) => `<option value="${v.id}"${viewing?.id === v.id ? " selected" : ""}>${esc(fmt(v))}</option>`).join("");
     $("#paperDrop").hidden = !viewing;
     $("#paperKeep").hidden = !!viewing;
@@ -321,8 +371,8 @@
     const d = job.doc, f = form.elements;
     f.kind.value = d.kind; f.no.value = d.no; f.issued.value = d.issued;
     f.clientName.value = job.client || ""; f.contact.value = d.contact; f.taxId.value = d.taxId; f.address.value = d.address;
-    f.payMode.value = d.pay.mode; f.payDeposit.value = d.pay.depositPct; f.payDays.value = d.pay.days;
-    for (const key of ["name", "nameEn", "address", "addressEn", "phone", "email", "taxId", "bank", "account", "accountName", "promptpay"]) f[`p_${key}`].value = prof()[key] || "";
+    f.lang.value = d.lang; f.payMode.value = d.pay.mode; f.payDeposit.value = d.pay.depositPct; f.payDays.value = d.pay.days;
+    for (const key of ["name", "nameEn", "address", "addressEn", "phone", "email", "taxId", "bank", "bankEn", "account", "accountName", "promptpay"]) f[`p_${key}`].value = prof()[key] || "";
     $("#profileBox").open = !prof().name;
   }
 
@@ -332,6 +382,7 @@
     if (!t.name) return;
     if (t.name === "version") { viewing = versionsHere().find((v) => v.id === t.value) || null; renderPaper(); return; }
     if (t.name.startsWith("p_")) prof()[t.name.slice(2)] = t.value.trim();
+    else if (t.name === "lang") d.lang = t.value === "en" ? "en" : "th";
     else if (t.name === "payMode") d.pay.mode = t.value === "full" ? "full" : "deposit";
     else if (t.name === "payDeposit") d.pay.depositPct = Math.min(100, Math.max(1, FC.num(t.value, 50)));
     else if (t.name === "payDays") d.pay.days = Math.max(0, FC.num(t.value, 15));
@@ -393,7 +444,7 @@
     return new Blob(chunks, { type: "application/pdf" });
   }
 
-  const fileName = () => `${job.doc.no}${viewing ? ` v${viewing.n}` : ""} ${job.title || "job"}`.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() + ".pdf";
+  const fileName = () => `${job.doc.no}${viewing ? ` v${viewing.n}` : ""}${langTag()} ${job.title || "job"}`.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() + ".pdf";
 
   async function buildPdf() {
     await loadH2C();
@@ -465,7 +516,7 @@
     live();
     const d = job.doc;
     const n = Math.max(0, ...versionsHere().map((v) => v.n)) + 1;
-    const v = { id: FC.uid(), n, no: d.no, kind: d.kind, at: new Date().toISOString(), total: FC.jobCalc(job).total, html: pagesHTML(job, n) };
+    const v = { id: FC.uid(), n, no: d.no, kind: d.kind, lang: d.lang, at: new Date().toISOString(), total: FC.jobCalc(job).total, html: pagesHTML(job, n) };
     (d.versions ||= []).push(v);
     FC.save();
     viewing = v;
