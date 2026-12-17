@@ -255,7 +255,7 @@
 
   function renderCalendar() {
     const y = view.getFullYear(), m = view.getMonth();
-    $("#monthTitle").innerHTML = `${esc(view.toLocaleDateString("en-GB", { month: "long" }))}<small>${y}</small>`;
+    $("#monthTitle").innerHTML = `<button type="button" class="month-pick" id="monthPick" aria-haspopup="dialog" aria-label="Choose a month. Showing ${esc(view.toLocaleDateString("en-GB", { month: "long", year: "numeric" }))}">${esc(view.toLocaleDateString("en-GB", { month: "long" }))}<small${y !== new Date().getFullYear() ? ' class="other-year"' : ""}>${y}</small><svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
     const first = new Date(y, m, 1);
     const offset = (first.getDay() + 6) % 7; // Monday first
     const start = new Date(y, m, 1 - offset);
@@ -571,7 +571,7 @@
     if (head && b.classList.contains("has")) head.scrollIntoView({ behavior: "smooth", block: "start" }); else openDay(b.dataset.date);
   });
   function applyView() {
-    const month = look() === "a" || localStorage.getItem(VIEW_KEY) === "month";
+    const month = localStorage.getItem(VIEW_KEY) === "month";
     $("#calendarSection").classList.toggle("as-agenda", !month);
     const t = $("#viewToggle"); t.textContent = month ? "List" : "Month"; t.setAttribute("aria-label", month ? "Show the day list" : "Show the month grid");
   }
@@ -647,8 +647,10 @@
         <label>Type<select data-k="type">${Object.entries(DAY_TYPES).map(([v, l]) => `<option value="${v}"${d.type === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
         <label>Call<input type="time" data-k="call" value="${esc(d.call)}" /></label>
         <label>Wrap<input type="time" data-k="wrap" value="${esc(d.wrap)}" /></label>
-        <label class="check pb"><input type="checkbox" data-k="playback"${d.playback ? " checked" : ""} /> Playback</label>
-        <button type="button" class="icon-btn small" data-remove aria-label="Remove ${esc(d.date)}"${draft.days.length < 2 ? " disabled" : ""}>×</button>
+        <div class="day-tools">
+          <label class="check pb"><input type="checkbox" data-k="playback"${d.playback ? " checked" : ""} /> Playback</label>
+          <button type="button" class="icon-btn small" data-remove aria-label="Remove ${esc(d.date)}"${draft.days.length < 2 ? " disabled" : ""}>×</button>
+        </div>
         <span class="day-note" data-note></span>
       </div>`).join("");
     renderDayNotes();
@@ -1089,6 +1091,36 @@
   $$("[data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
   const shiftMonth = (n) => { view = new Date(view.getFullYear(), view.getMonth() + n, 1); render(); };
   $("#prevMonth").addEventListener("click", () => shiftMonth(-1));
+
+  // Month picker: tap the month name to jump straight to any month
+  const monthDialog = $("#monthDialog");
+  let pickYear = view.getFullYear();
+  function renderMonthPicker() {
+    const now = new Date();
+    const counts = {};
+    for (const j of state.jobs) for (const d of j.days) if (d.date.startsWith(pickYear + "-")) (counts[+d.date.slice(5, 7) - 1] ||= new Set()).add(d.date);
+    $("#pickYear").textContent = pickYear;
+    $("#monthGrid").innerHTML = Array.from({ length: 12 }, (_, m) => {
+      const n = counts[m]?.size || 0;
+      const shown = pickYear === view.getFullYear() && m === view.getMonth();
+      const today = pickYear === now.getFullYear() && m === now.getMonth();
+      const name = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m];
+      return `<button type="button" class="mp${today ? " now" : ""}${n ? " has" : ""}" data-m="${m}"${shown ? ' aria-current="true"' : ""}><b>${name}</b><small>${n ? `${n} day${n > 1 ? "s" : ""}` : "free"}</small></button>`;
+    }).join("");
+  }
+  $("#monthTitle").addEventListener("click", (e) => {
+    if (!e.target.closest("#monthPick")) return;
+    pickYear = view.getFullYear(); renderMonthPicker(); monthDialog.showModal();
+  });
+  $("#pickPrev").addEventListener("click", () => { pickYear--; renderMonthPicker(); });
+  $("#pickNext").addEventListener("click", () => { pickYear++; renderMonthPicker(); });
+  $("#monthGrid").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-m]");
+    if (!b) return;
+    view = new Date(pickYear, +b.dataset.m, 1);
+    monthDialog.close(); render();
+  });
+  monthDialog.addEventListener("click", (e) => { if (e.target === monthDialog) monthDialog.close(); });
   $("#nextMonth").addEventListener("click", () => shiftMonth(1));
   $("#todayBtn").addEventListener("click", () => { view = new Date(); view.setDate(1); render(); });
   $("#newJobBtn").addEventListener("click", () => openJob(null));

@@ -362,6 +362,17 @@
     </form>
   </dialog>
 
+  <!-- Month picker -->
+  <dialog id="monthDialog" class="dialog small month-dialog" aria-label="Choose a month">
+    <div class="mp-head">
+      <button type="button" class="icon-btn" id="pickPrev" aria-label="Previous year">‹</button>
+      <h3 id="pickYear" aria-live="polite"></h3>
+      <button type="button" class="icon-btn" id="pickNext" aria-label="Next year">›</button>
+    </div>
+    <div class="mp-grid" id="monthGrid"></div>
+    <form method="dialog"><button class="btn ghost mp-close">Close</button></form>
+  </dialog>
+
   <script src="app.js"></script>
   <script src="gcal.js"></script>
   <script src="glass.js"></script>
