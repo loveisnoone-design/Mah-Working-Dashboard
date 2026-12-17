@@ -271,6 +271,9 @@
     const c = FC.jobCalc(job);
     const n = new Set(job.days.map((x) => x.date)).size;
     $("#paperSync").innerHTML = `Filled in from the job: ${esc(job.title || "Untitled")}, ${n} day${n === 1 ? "" : "s"}, ${esc((FC.PACKAGES[job.package] || "").toLowerCase())}, ${FC.money(c.total)}. Change days or rates in the job and this document follows. <button type="button" class="link-btn" id="paperEditJob">Open the job</button>`;
+    const filed = d.drive?.[d.no];
+    $("#paperFiled").innerHTML = filed ? `Saved in Google Drive on ${new Date(filed.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. <a href="${esc(filed.link)}" target="_blank" rel="noopener">Open in Drive</a>` : "";
+    $("#paperDrive").textContent = filed ? "Update in Drive" : "Save to Drive";
     $("#validLabel").firstChild.textContent = d.kind === "invoice" ? "Payment due " : "Valid for (days) ";
     const v = form.elements.validDays;
     if (d.kind === "invoice") { v.type = "date"; v.value = job.invoiceDue || FC.addDays(d.issued, 15); }
@@ -423,6 +426,25 @@
       }
     } else { savePdf(file); FC.toast("This browser cannot share files, so the PDF was saved instead."); }
   }
+  async function onDrive() {
+    if (!window.FCDrive?.ready()) {
+      FC.toast("Add your Google client ID first, then tap Save to Drive again.");
+      window.FCSync?.openSettings();
+      return;
+    }
+    const btn = $("#paperDrive");
+    btn.disabled = true;
+    status.textContent = "Saving to Google Drive";
+    try {
+      const file = await getPdf();
+      const saved = await window.FCDrive.save(file, job);
+      status.textContent = "Saved in Google Drive";
+      FC.toast(`Saved to Drive: Show Calendar / ${FC.parseISO(job.doc.issued).getFullYear()} / ${saved.name}`);
+      const keep = built; renderPaper(); built = keep; clearTimeout(buildTimer); status.textContent = "Saved in Google Drive";
+    } catch (err) {
+      status.textContent = err.code ? err.message : "Could not save to Google Drive. Check your connection and try again.";
+    } finally { btn.disabled = false; }
+  }
   function onPrint() {
     const stage = document.createElement("div");
     stage.id = "printStage";
@@ -462,6 +484,7 @@
   $("#paperSave").addEventListener("click", onSave);
   $("#paperShare").addEventListener("click", onShare);
   $("#paperPrint").addEventListener("click", onPrint);
+  $("#paperDrive").addEventListener("click", onDrive);
   addEventListener("resize", () => { if (dialog.open) fitPreview(); });
 
   window.FCPaper = { open, bahtText, pagesHTML: (j) => pagesHTML(j) };

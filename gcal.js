@@ -518,7 +518,7 @@
     }
   });
 
-  window.FCSync = { schedule, sync };
+  window.FCSync = { schedule, sync, loadGIS, openSettings };
 
   cfg();
   if (cfg().clientId) loadGIS().catch(() => {}); // preload so the sign-in pop-up opens straight from the click

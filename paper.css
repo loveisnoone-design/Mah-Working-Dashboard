@@ -129,3 +129,6 @@
 }
 
 .pp-project .pp-roles { grid-column: 1 / -1; border-top: 1px solid #D6DCE6; padding-top: 10px; }
+
+.paper-filed:empty { display: none; }
+.paper-filed a { color: inherit; font-weight: 600; }

@@ -784,6 +784,9 @@
         c.phone ? `<a class="btn ghost small" href="tel:${esc(c.phone.replace(/[^+\d]/g, ""))}">Call</a>` : "")).join("");
     const extra = [["Travel and hotel", j.travel], ["Tech spec", j.tech], ["Notes", j.notes]].filter(([, v]) => v && v.trim())
       .map(([t, v]) => row("note", t, esc(v).replace(/\n/g, "<br>"))).join("");
+    const papers = Object.entries(j.doc?.drive || {}).map(([no, f]) =>
+      row("note", esc(no), `${f.kind === "invoice" ? "Invoice" : "Quotation"} in Google Drive, saved ${esc(fmtDay(f.at.slice(0, 10)))}`,
+        `<a class="btn ghost small" target="_blank" rel="noopener" href="${esc(f.link)}">Open</a>`)).join("");
     const packed = j.kit.filter((k) => k.out).length;
     box.innerHTML = `
       <span class="brief-status view-status s-${j.status}">${esc(STATUS[j.status])}</span>
@@ -794,6 +797,7 @@
         ${dayRows}
         ${place ? row("where", esc(place), "", `<a class="btn ghost small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}">Map</a>`) : ""}
         ${contacts}
+        ${papers}
       </ul>
       <div class="view-fee">
         <p class="view-fee-label">${j.status === "paid" ? "Paid" : isHold(j) ? "Fee if confirmed" : "Fee"}</p>

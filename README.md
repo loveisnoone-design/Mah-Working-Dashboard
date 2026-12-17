@@ -84,6 +84,11 @@ overtime, transport and the total. Change the job and the document follows.
 - Each document gets a number such as `QT-2026-001`; you can change it.
 - **Share PDF**, **Save PDF** or **Print**. Page 2 carries the terms, the
   sign-off boxes.
+- **Save to Drive** files the PDF in your own Google Drive under
+  `Show Calendar / <year>`, and the job card keeps a link to it. Saving the
+  same document again replaces the file. It uses the Google client ID from the
+  Google Calendar settings, with Google Drive API enabled; the app can only
+  see files it put there itself.
 - Your own details are kept in this browser only. They are not sent to Google
   and are not part of the backup file.
 

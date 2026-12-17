@@ -1,6 +1,6 @@
 // Keeps the app working offline and lets reminders show as system notifications.
-const CACHE = "show-calendar-v17";
-const SHELL = ["./", "index.html", "styles.css", "app.js", "gcal.js", "glass.js", "cloud.js", "vendor/supabase.js", "paper.js", "paper.css", "vendor/html2canvas.min.js", "icon.svg", "manifest.webmanifest"];
+const CACHE = "show-calendar-v18";
+const SHELL = ["./", "index.html", "styles.css", "app.js", "gcal.js", "glass.js", "cloud.js", "drive.js", "vendor/supabase.js", "paper.js", "paper.css", "vendor/html2canvas.min.js", "icon.svg", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -13,7 +13,7 @@ self.addEventListener("activate", (e) => {
 // Network first so updates arrive; fall back to the cached copy when offline.
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.hostname.endsWith("googleapis.com") && url.pathname.startsWith("/calendar") || url.hostname === "accounts.google.com" || url.hostname.endsWith(".supabase.co")) return;
+  if (e.request.method !== "GET" || url.hostname.endsWith("googleapis.com") && /^\/(calendar|drive|upload)\//.test(url.pathname) || url.hostname === "accounts.google.com" || url.hostname.endsWith(".supabase.co")) return;
   e.respondWith(
     fetch(e.request).then((res) => {
       if (res.ok || res.type === "opaque") {

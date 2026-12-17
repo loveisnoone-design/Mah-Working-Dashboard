@@ -373,7 +373,7 @@
         <summary>How to get a client ID (about 5 minutes, free)</summary>
         <ol>
           <li>Open <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a> and create a project (any name).</li>
-          <li>Go to <b>APIs &amp; Services → Library</b>, search for <b>Google Calendar API</b> and click <b>Enable</b>.</li>
+          <li>Go to <b>APIs &amp; Services → Library</b>, search for <b>Google Calendar API</b> and click <b>Enable</b>. To keep paperwork in Google Drive, also enable <b>Google Drive API</b>.</li>
           <li>Go to <b>Google Auth Platform</b> (or <b>OAuth consent screen</b>), choose <b>External</b>, fill in the app name and your email, and add your own Google account under <b>Audience → Test users</b>.</li>
           <li>Go to <b>Clients</b> (or <b>Credentials</b>) → <b>Create client</b> → <b>Web application</b>. Under <b>Authorized JavaScript origins</b>, add <code id="gcalOrigin"></code></li>
           <li>Copy the client ID and paste it above.</li>
@@ -414,6 +414,7 @@
       <div class="paper-body">
         <form class="paper-form" id="paperForm" autocomplete="off">
           <p class="paper-sync" id="paperSync"></p>
+          <p class="paper-sync paper-filed" id="paperFiled"></p>
           <div class="form-grid">
             <label>Document
               <select name="kind"><option value="quote">Quotation</option><option value="invoice">Invoice</option></select>
@@ -449,11 +450,13 @@
       <footer class="paper-actions">
         <span class="paper-status" id="paperStatus" role="status"></span>
         <button type="button" class="btn ghost" id="paperPrint">Print</button>
+        <button type="button" class="btn ghost" id="paperDrive">Save to Drive</button>
         <button type="button" class="btn ghost" id="paperSave">Save PDF</button>
         <button type="button" class="btn primary" id="paperShare">Share PDF</button>
       </footer>
     </div>
   </dialog>
+  <script src="drive.js"></script>
   <script src="paper.js"></script>
 </body>
 </html>
