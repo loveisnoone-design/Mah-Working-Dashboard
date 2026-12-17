@@ -251,8 +251,8 @@
       </header>
       <div class="pp-body">
         <div class="pp-parties">
-          <div><div class="pp-lab">${both("จาก", "From")}</div><div class="pp-name">${or(EN ? me.nameEn || me.name : me.name, t("ชื่อ-นามสกุล ของคุณ", "Your name"))}</div>${!EN && me.nameEn ? `<div>${esc(me.nameEn)}</div>` : ""}
-            ${me.address && !(EN && me.addressEn) ? `<div class="pp-mute pp-pre">${esc(me.address)}</div>` : ""}${me.addressEn ? `<div class="pp-mute pp-pre">${esc(me.addressEn)}</div>` : ""}${me.phone ? `<div class="pp-mute">Tel : ${esc(me.phone)}</div>` : ""}${me.taxId ? `<div class="pp-mute">${both("เลขประจำตัวผู้เสียภาษี", "Tax ID")} : ${esc(me.taxId)}</div>` : ""}${me.email ? `<div class="pp-mute">${esc(me.email)}</div>` : ""}</div>
+          <div><div class="pp-lab">${both("จาก", "From")}</div><div class="pp-name">${or(EN ? me.nameEn || me.name : me.name, t("ชื่อ-นามสกุล ของคุณ", "Your name"))}</div>
+            ${(EN ? me.addressEn || me.address : me.address || me.addressEn) ? `<div class="pp-mute pp-pre">${esc(EN ? me.addressEn || me.address : me.address || me.addressEn)}</div>` : ""}${me.phone ? `<div class="pp-mute">Tel : ${esc(me.phone)}</div>` : ""}${me.taxId ? `<div class="pp-mute">${both("เลขประจำตัวผู้เสียภาษี", "Tax ID")} : ${esc(me.taxId)}</div>` : ""}${me.email ? `<div class="pp-mute">${esc(me.email)}</div>` : ""}</div>
           <div><div class="pp-lab">${both("ถึง", "To")}</div><div class="pp-name">${or(j.client, t("ชื่อลูกค้า", "Client name"))}</div>${d.contact ? `<div>${t("ผู้ติดต่อ", "Contact")}: ${esc(d.contact)}</div>` : ""}
             ${d.address ? `<div class="pp-mute pp-pre">${esc(d.address)}</div>` : ""}${d.taxId ? `<div class="pp-mute">Tax ID ${esc(d.taxId)}</div>` : ""}</div>
         </div>
