@@ -46,6 +46,10 @@ Set under **Rates and reminders**. The defaults:
 
 The 3% is added to the whole total: day rate, long-day fee, playback system and transport. Ticks in settings can leave any of the last three out.
 
+A job can carry a **discount**, in baht or as a percentage. It comes off the
+subtotal, the 3% is then worked out on what is left, and the quotation and
+invoice show it as its own line.
+
 ## Warnings
 
 The **Needs attention** panel lists two jobs on one date, the playback system on two jobs at once, less than 10 hours' rest between a wrap and the next call, days over the maximum, holds about to end, overdue invoices and finished jobs not yet invoiced.

@@ -159,11 +159,11 @@
       th: "ค่าเดินทางและขนส่ง", en: "Transport allowance",
       sub: t("เดินทางและขนย้ายอุปกรณ์ ไป-กลับสนามบิน", "Travel and equipment transfer to and from the airport"), qty: 1, unit: "ทริป", each: p.transport, total: p.transport,
     });
-    return { rows, subtotal: p.labor + p.ext + p.pb + p.transport, pct: p.pctAmount, total: c.total };
+    return { rows, subtotal: p.labor + p.ext + p.pb + p.transport, discount: p.discount || 0, discountPct: p.discountPct || 0, pct: p.pctAmount, total: c.total };
   }
-  function pctBase() {
+  function pctBase(discounted) {
     const r = FC.state.rates;
-    if (r.pctOnExt && r.pctOnPlayback && r.pctOnTransport) return t("ยอดรวมทั้งหมด", "the whole subtotal");
+    if (r.pctOnExt && r.pctOnPlayback && r.pctOnTransport) return t("ยอดรวมทั้งหมด", "the whole subtotal") + (discounted ? t("หลังหักส่วนลด", ", after the discount") : "");
     return [t("ค่าบริการ", "service fee"), r.pctOnExt ? t("ค่าล่วงเวลา", "overtime") : "", r.pctOnPlayback ? t("ค่าอุปกรณ์", "equipment") : "", r.pctOnTransport ? t("ค่าเดินทาง", "transport") : ""].filter(Boolean).join(" + ");
   }
 
@@ -273,7 +273,8 @@
           </div>
           <div class="pp-sum">
             <div><span>${EN ? "Subtotal" : `รวมค่าบริการและอุปกรณ์ <span class="pp-mute">Subtotal</span>`}</span><b>${amt(calc.subtotal)}</b></div>
-            ${calc.pct ? `<div><span>${EN ? `Withholding tax ${whole(FC.state.rates.pct)}% gross-up` : `ภาษีหัก ณ ที่จ่าย ${whole(FC.state.rates.pct)}% <span class="pp-mute">Gross-up</span>`}<br><span class="pp-sub">${t("คิดจาก", "On ")}${pctBase()}</span></span><b>${amt(calc.pct)}</b></div>` : ""}
+            ${calc.discount ? `<div><span>${EN ? "Discount" : `ส่วนลด <span class="pp-mute">Discount</span>`}${calc.discountPct ? ` ${whole(calc.discountPct)}%` : ""}</span><b>−${amt(calc.discount)}</b></div>` : ""}
+            ${calc.pct ? `<div><span>${EN ? `Withholding tax ${whole(FC.state.rates.pct)}% gross-up` : `ภาษีหัก ณ ที่จ่าย ${whole(FC.state.rates.pct)}% <span class="pp-mute">Gross-up</span>`}<br><span class="pp-sub">${t("คิดจาก", "On ")}${pctBase(!!calc.discount)}</span></span><b>${amt(calc.pct)}</b></div>` : ""}
             <div class="pp-total"><div class="pp-total-line"><span>${EN ? "Total" : `ยอดรวมทั้งหมด <span class="pp-mute">Total</span>`}</span><b>${amt(calc.total)}</b></div><div class="pp-sub">${bahtText(calc.total)}</div></div>
           </div>
         </div>

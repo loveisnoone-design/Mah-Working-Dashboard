@@ -42,7 +42,7 @@
   const fmtLong = (s) => parseISO(s).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-  const money = (n) => "฿" + (Number(n) || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const money = (n) => (n < 0 ? `−${money(-n)}` : "฿" + (Number(n) || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }));
   const num = (v, fallback = 0) => (v === "" || v == null || isNaN(+v) ? fallback : +v);
   const byDate = (a, b) => a.date.localeCompare(b.date) || (a.call || "").localeCompare(b.call || "");
   const isHold = (j) => j.status === "hold1" || j.status === "hold2";
@@ -69,7 +69,7 @@
   function blankJobFields() {
     return {
       title: "", client: "", venue: "", city: "", status: "hold1", holdUntil: "", invoiceDue: "",
-      package: "small", customRate: "", transport: "", days: [], notes: "", travel: "", tech: "",
+      package: "small", customRate: "", transport: "", discount: "", discountType: "amount", days: [], notes: "", travel: "", tech: "",
       contacts: CONTACT_ROLES.map((role) => ({ role, name: "", phone: "" })), kit: [], roles: [],
     };
   }
@@ -144,9 +144,15 @@
     }
     const transport = jobTransport(job);
     const pctTransport = r.pctOnTransport ? (num(r.pct) / 100) * transport : 0;
-    const pctAmount = pctOf(labor, ext, pb) + pctTransport;
     const first = [...job.days].sort(byDate)[0];
     if (first && transport) perDay[first.date] += transport + pctTransport;
+    // A discount comes off the subtotal, and the % is then worked out on what is left
+    const subtotal = labor + ext + pb + transport;
+    const byPct = job.discountType === "pct";
+    const discount = Math.min(subtotal, Math.max(0, byPct ? subtotal * Math.min(100, num(job.discount)) / 100 : num(job.discount)));
+    const keep = subtotal ? (subtotal - discount) / subtotal : 1;
+    const pctAmount = (pctOf(labor, ext, pb) + pctTransport) * keep;
+    if (discount) for (const k of Object.keys(perDay)) perDay[k] *= keep;
 
     const lines = [];
     let pctLine = null;
@@ -164,8 +170,9 @@
     if (ext) lines.push({ label: `${extDays} long day${extDays > 1 ? "s" : ""} (over ${num(r.baseHours)} hr) at ${money(r.extFee)}`, amount: ext });
     if (pb) lines.push({ label: `Playback system, ${pbDays} day${pbDays > 1 ? "s" : ""} at ${money(r.playback)}`, amount: pb });
     if (transport) lines.push({ label: "Transport", amount: transport });
+    if (discount) lines.push({ label: `Discount${byPct ? ` ${num(job.discount)}%` : ""}`, amount: -discount });
     if (pctLine) lines.push(pctLine);
-    return { lines, total: labor + ext + pb + pctAmount + transport, perDay, parts: { rate, groups, labor, ext, pb, extDays, pbDays, pctAmount, transport } };
+    return { lines, total: subtotal - discount + pctAmount, perDay, parts: { rate, groups, labor, ext, pb, extDays, pbDays, pctAmount, transport, discount, discountPct: byPct ? Math.min(100, num(job.discount)) : 0 } };
   }
 
   // ---------- Warnings ----------
@@ -721,10 +728,10 @@
   function openJob(id, date, preset) {
     original = id ? state.jobs.find((j) => j.id === id) : null;
     if (id && !original) return;
-    draft = structuredClone(original || preset || blankJob(date));
+    draft = { ...blankJobFields(), ...structuredClone(original || preset || blankJob(date)) };
     $("#deleteJob").hidden = !original;
     $("#icsJob").hidden = !original;
-    for (const k of ["title", "client", "venue", "city", "status", "holdUntil", "invoiceDue", "package", "customRate", "transport", "travel", "tech", "notes"]) {
+    for (const k of ["title", "client", "venue", "city", "status", "holdUntil", "invoiceDue", "package", "customRate", "transport", "discount", "discountType", "travel", "tech", "notes"]) {
       jobForm.elements[k].value = draft[k] ?? "";
     }
     $("#clientOptions").innerHTML = [...new Set(state.jobs.map((j) => j.client).filter(Boolean))].sort().map((c) => `<option value="${esc(c)}"></option>`).join("");
@@ -857,7 +864,7 @@
     if (t.name && t.name in draft) {
       draft[t.name] = val;
       if (["status", "package"].includes(t.name)) renderToggles();
-      if (["package", "customRate", "transport"].includes(t.name)) renderFee();
+      if (["package", "customRate", "transport", "discount", "discountType"].includes(t.name)) renderFee();
     }
   });
 
