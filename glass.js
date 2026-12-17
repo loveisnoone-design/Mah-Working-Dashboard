@@ -32,7 +32,7 @@
   const SHEETS = {
     todo: { label: "Things to do", ids: ["todoPanel", "comingPanel"] },
     money: { label: "Money", ids: ["moneyPanel"] },
-    more: { label: "More", ids: ["cloudPanel", "remindPanel", "gcalPanel", "dataPanel"], settings: true },
+    more: { label: "More", ids: ["cloudPanel", "drivePanel", "remindPanel", "gcalPanel", "dataPanel"], settings: true },
   };
   const sheet = $("sheet"), body = $("sheetBody"), backdrop = $("sheetBackdrop"), ledger = $("ledger");
   const order = [...ledger.children];

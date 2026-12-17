@@ -1,7 +1,8 @@
 // Keeps finished paperwork in the user's own Google Drive, filed as
-// Show Calendar / <year> / <document number and job>.pdf
-// Uses the same Google client ID as the calendar connection, with the narrow
-// "drive.file" permission: the app can only see files it put there itself.
+// Show Calendar / <year> / <document number and job>.pdf, plus a weekly backup.
+// The usual way is the Drive link: a small Apps Script (backend/Code.gs) that
+// runs in the owner's Google account, so no device has to sign in to Google.
+// Without a link it falls back to signing in with a Google client ID.
 (() => {
   "use strict";
   const FC = window.FC;
@@ -81,12 +82,59 @@
     return { body, headers: { "Content-Type": `multipart/related; boundary=${boundary}` } };
   }
 
+  // ---------- Drive link (Apps Script in the owner's Google account) ----------
+  const link = () => FC.state.drive?.url || "";
+  const LINK_OK = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
+  async function script(payload, url = link()) {
+    const token = await window.FCCloud?.token?.();
+    if (!token) throw new DriveError("Sign in under Sync across devices first. Google Drive only accepts a signed-in device.", "signin");
+    let out;
+    try {
+      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ...payload, token }) });
+      out = await res.json();
+    } catch { throw new DriveError(navigator.onLine === false ? "You are offline. Connect and try again." : "Could not reach your Drive link. Check the link under Google Drive and try again.", "link"); }
+    if (!out?.ok) throw new DriveError(out?.error === "unauthorized" ? "Google Drive did not accept this device. Sign in again under Sync across devices." : "Google Drive could not save this. Try again.", "script");
+    return out;
+  }
+  const toBase64 = (blob) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result).split(",")[1]); r.onerror = reject; r.readAsDataURL(blob); });
+
+  async function connect(url) {
+    url = url.trim();
+    if (!LINK_OK.test(url)) throw new DriveError("That is not a Drive link. It starts with https://script.google.com/macros/s/ and ends with /exec.", "link");
+    const out = await script({ action: "ping" }, url);
+    FC.state.drive = { ...(FC.state.drive || {}), url, folder: out.folder, account: out.account || "" };
+    FC.save();
+  }
+  function disconnect() { const d = FC.state.drive || {}; FC.state.drive = { backupAt: d.backupAt || 0 }; FC.save(); }
+
+  const WEEK = 7 * 864e5;
+  let backingUp = false;
+  async function backup(force) {
+    if (!link() || backingUp) return null;
+    if (!force && Date.now() - (FC.state.drive.backupAt || 0) < WEEK) return null;
+    if (!(await window.FCCloud?.token?.())) { if (force) throw new DriveError("Sign in under Sync across devices first.", "signin"); return null; }
+    backingUp = true;
+    try {
+      const out = await script({ action: "saveBackup", name: `show-calendar-backup-${FC.iso(new Date())}.json`, text: JSON.stringify(FC.state, null, 1) });
+      FC.state.drive = { ...FC.state.drive, backupAt: Date.now() };
+      FC.save();
+      return out;
+    } finally { backingUp = false; }
+  }
+
   // Save a document for a job. Saving the same document number again replaces the file instead of adding a copy.
   async function save(file, job, key) {
     const doc = job.doc, no = key || doc.no;
     const year = String(FC.parseISO(doc.issued).getFullYear());
     const fields = "fields=id,name,webViewLink";
     const before = doc.drive?.[no];
+    if (link()) {
+      const out = await script({ action: "saveFile", name: file.name, folder: [year], mime: file.type || "application/pdf", data: await toBase64(file), replace: before?.id || "" });
+      live(job).doc.drive ||= {};
+      const rec = live(job).doc.drive[no] = { id: out.id, name: out.name, link: out.link, at: new Date().toISOString(), kind: doc.kind };
+      FC.save();
+      return rec;
+    }
     let saved = null;
     if (before?.id) {
       try { saved = await call(`${UPLOAD}/${before.id}?uploadType=multipart&${fields}`, { method: "PATCH", ...multipart({ name: file.name }, file) }); }
@@ -102,5 +150,44 @@
     return doc.drive[no];
   }
 
-  window.FCDrive = { save, ready: () => !!clientId(), DriveError };
+  // The job may have been replaced by a sync while the upload was running
+  function live(job) { return FC.state.jobs.find((j) => j.id === job.id) || job; }
+
+  // ---------- Panel ----------
+  const $ = (id) => document.getElementById(id);
+  const form = $("driveForm"), statusEl = $("driveStatus");
+  const setStatus = (text, kind = "") => { if (statusEl) { statusEl.textContent = text; statusEl.className = `panel-status ${kind}`.trim(); } };
+  function refresh() {
+    if (!form) return;
+    const d = FC.state.drive || {};
+    form.hidden = !!d.url; $("driveOn").hidden = !d.url;
+    if (d.url) {
+      $("driveOpen").href = d.folder || "https://drive.google.com/";
+      const last = d.backupAt ? `Last backup ${new Date(d.backupAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.` : "First backup runs shortly.";
+      if (!statusEl.classList.contains("busy") && !statusEl.classList.contains("bad")) setStatus(`Connected${d.account ? ` to ${d.account}` : ""}. Paperwork and a weekly backup go to Show Calendar in Drive. ${last}`, "ok");
+    } else if (!statusEl.classList.contains("bad")) setStatus("Not connected. Paperwork stays on your devices.");
+  }
+  if (form) {
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      setStatus("Checking the link", "busy");
+      try { await connect(form.elements.url.value); statusEl.className = "panel-status"; form.reset(); refresh(); FC.toast("Google Drive connected."); backup().then(refresh, () => {}); }
+      catch (err) { setStatus(err.code ? err.message : "Could not connect. Try again.", "bad"); }
+    });
+    $("driveBackup").addEventListener("click", async () => {
+      setStatus("Backing up", "busy");
+      try { await backup(true); statusEl.className = "panel-status"; refresh(); FC.toast("Backup saved in Drive: Show Calendar / Backups"); }
+      catch (err) { setStatus(err.code ? err.message : "Could not back up. Try again.", "bad"); }
+    });
+    $("driveOff").addEventListener("click", () => { disconnect(); statusEl.className = "panel-status"; refresh(); FC.toast("Google Drive disconnected. Files already in Drive stay there."); });
+    $("driveCopy").addEventListener("click", async () => {
+      try { const text = await (await fetch("backend/Code.gs")).text(); await navigator.clipboard.writeText(text); FC.toast("Script copied. Paste it into your new Apps Script project."); }
+      catch { FC.toast("Could not copy here. Open backend/Code.gs in the repository and copy it from there."); }
+    });
+    refresh();
+    setTimeout(() => backup().then(refresh, () => {}), 20000);
+    setInterval(() => backup().then(refresh, () => {}), 6 * 36e5);
+  }
+
+  window.FCDrive = { save, ready: () => !!link() || !!clientId(), linked: () => !!link(), connect, disconnect, backup, refresh, DriveError };
 })();

@@ -84,11 +84,9 @@ overtime, transport and the total. Change the job and the document follows.
 - Each document gets a number such as `QT-2026-001`; you can change it.
 - **Share PDF**, **Save PDF** or **Print**. Page 2 carries the terms, the
   sign-off boxes.
-- **Save to Drive** files the PDF in your own Google Drive under
+- **Save to Drive** files the PDF in Google Drive under
   `Show Calendar / <year>`, and the job card keeps a link to it. Saving the
-  same document again replaces the file. It uses the Google client ID from the
-  Google Calendar settings, with Google Drive API enabled; the app can only
-  see files it put there itself.
+  same document again replaces the file. See Google Drive below.
 - **Save as version** keeps the document exactly as it is now (version 1, 2,
   3 and so on), so you can see what was sent after the job changes. A saved
   version can be opened, exported and deleted, but not edited; the working
@@ -107,6 +105,29 @@ first; jobs already on that device stay on it.
 Jobs, rates, reminder settings, paperwork details and saved document versions
 stay the same on both devices and update within a few seconds. Changes made
 offline are merged in when you are back online.
+
+## Google Drive
+
+Paperwork and a weekly backup of the whole calendar are filed in one Google
+account's Drive, under `Show Calendar`. No device signs in to Google: a small
+Apps Script (`backend/Code.gs`) runs in that Google account and does the
+filing, and it only accepts a device that is signed in to the calendar.
+
+Set up once, on a computer signed in to that Google account:
+
+1. Open script.google.com, start a new project, and replace everything in the
+   editor with `backend/Code.gs` (the app has a **Copy the script** button
+   under More, Google Drive).
+2. Deploy, New deployment, Web app. Execute as **Me**, access **Anyone**.
+   Allow the permissions Google asks for.
+3. Copy the web app link (it ends in `/exec`) and paste it under More,
+   Google Drive, then **Connect**. The other device picks the link up by
+   itself.
+
+Drive then holds `Show Calendar / <year> / <document>.pdf` and
+`Show Calendar / Backups` (the 12 newest weekly backups). **Back up now**
+writes one straight away. If no Drive link is set, Save to Drive falls back to
+signing in with the Google client ID from the Google Calendar settings.
 
 ## Two looks
 

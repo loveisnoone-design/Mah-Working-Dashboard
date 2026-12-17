@@ -95,6 +95,7 @@
           const now = same(local, mine) ? merged : merge(local, mine, merged);
           if (!same(now, merged)) again = true;
           takeIn(now);
+          window.FCDrive?.refresh?.();
         }
         saveBase(rev, merged);
         break;
@@ -207,7 +208,8 @@
   document.addEventListener("visibilitychange", () => { if (!document.hidden) queue(200); });
   setInterval(() => { if (user && placed && !document.hidden) { if (Date.now() - lastSync > 60000) sync(); else if (statusEl.classList.contains("ok")) setStatus(`Up to date. Synced ${ago()}.`, "ok"); } }, 30000);
 
-  window.FCCloud = { changed: () => queue(), sync, merge };
+  const token = async () => (user && placed ? (await db.auth.getSession()).data.session?.access_token || null : null);
+  window.FCCloud = { changed: () => queue(), sync, merge, token };
   showSigned();
   setStatus("Not signed in. Jobs are kept on this device only.");
 })();

@@ -122,6 +122,32 @@
           </div>
         </section>
 
+        <section class="panel glass drive" id="drivePanel">
+          <h2>Google Drive</h2>
+          <p class="panel-status" id="driveStatus" role="status"></p>
+          <form id="driveForm" class="cloud-form">
+            <label>Drive link <input name="url" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" required /></label>
+            <div class="cloud-actions"><button class="btn primary" type="submit">Connect</button></div>
+            <details class="drive-help">
+              <summary>How to get your Drive link</summary>
+              <ol>
+                <li>On a computer, signed in to the Google account whose Drive you want, open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">a new Apps Script project</a>.</li>
+                <li><button type="button" class="link-btn" id="driveCopy">Copy the script</button>, then paste it over everything in the editor and save.</li>
+                <li>Choose Deploy, New deployment, Web app. Set "Execute as" to Me and "Who has access" to Anyone, then Deploy and allow the permissions.</li>
+                <li>Copy the web app link (it ends in /exec) and paste it above.</li>
+              </ol>
+              <p>Only a device signed in to this calendar can use the link. You do this once; your other device picks it up by itself.</p>
+            </details>
+          </form>
+          <div id="driveOn" hidden>
+            <div class="cloud-actions">
+              <a class="btn ghost" id="driveOpen" target="_blank" rel="noopener">Open folder</a>
+              <button class="btn ghost" type="button" id="driveBackup">Back up now</button>
+              <button class="btn ghost" type="button" id="driveOff">Disconnect</button>
+            </div>
+          </div>
+        </section>
+
         <section class="panel data" id="dataPanel">
           <div class="look-row"><h2>Look</h2>
             <div class="look-switch" id="lookSwitch" role="group" aria-label="Look">

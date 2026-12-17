@@ -1349,3 +1349,11 @@ form.viewing > .roles { display: none; }
 .device-pick span { grid-column: 1; font-size: 13px; color: var(--muted); }
 .device-pick em { grid-column: 2; grid-row: 1 / span 2; font-style: normal; font-weight: 600; font-size: 14px; color: var(--accent); }
 .device-dialog > .btn { justify-content: center; }
+
+/* Google Drive panel */
+.drive-help { font-size: 13px; color: var(--muted); }
+.drive-help summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.drive-help ol { margin: 6px 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.drive-help .link-btn { padding: 0; font-size: inherit; }
+#driveOn .cloud-actions { flex-wrap: wrap; }
+#driveOn a.btn { text-decoration: none; text-align: center; }

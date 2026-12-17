@@ -471,8 +471,9 @@
   }
   async function onDrive() {
     if (!window.FCDrive?.ready()) {
-      FC.toast("Add your Google client ID first, then tap Save to Drive again.");
-      window.FCSync?.openSettings();
+      FC.toast("Connect Google Drive first: open More, Google Drive.");
+      close();
+      document.getElementById("drivePanel")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
     const btn = $("#paperDrive");
