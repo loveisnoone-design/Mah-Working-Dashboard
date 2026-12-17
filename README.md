@@ -99,11 +99,14 @@ overtime, transport and the total. Change the job and the document follows.
 - **Save to Drive** files the PDF in Google Drive under
   `Show Calendar / <year>`, and the job card keeps a link to it. Saving the
   same document again replaces the file. See Google Drive below.
-- **Save as version** keeps the document exactly as it is now (version 1, 2,
-  3 and so on), so you can see what was sent after the job changes. A saved
-  version can be opened, exported and deleted, but not edited; the working
-  copy keeps following the job. With Google Drive connected, each version is
-  also filed there as its own PDF.
+- **Issue this copy** keeps the document exactly as it is now, so you can see
+  what was sent after the job changes. The first copy issued is the original.
+  When the job changes and you issue it again, the document number stays the
+  same and the copy becomes revise 1, then revise 2, 3 and so on: the file is
+  named `QT-2026-001 revise1 <job>.pdf` and the page carries a small
+  "Revise 1" mark. An issued copy can be opened, exported and deleted, but
+  not edited; the working copy keeps following the job. With Google Drive
+  connected, each issued copy is also filed there as its own PDF.
 - Your own details (name, bank, tax ID) are part of your calendar, so they
   follow you to your other device and into the backup file.
 

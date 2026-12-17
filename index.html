@@ -481,13 +481,13 @@
           <p class="paper-sync" id="paperSync"></p>
           <p class="paper-sync paper-filed" id="paperFiled"></p>
           <div class="paper-versions">
-            <label>Version
+            <label>Issued copies
               <select name="version" id="paperVersion"></select>
             </label>
-            <button type="button" class="btn ghost" id="paperKeep">Save as version</button>
-            <button type="button" class="btn ghost danger" id="paperDrop" hidden>Delete version</button>
+            <button type="button" class="btn ghost" id="paperKeep">Issue this copy</button>
+            <button type="button" class="btn ghost danger" id="paperDrop" hidden>Delete this issue</button>
           </div>
-          <p class="paper-sync" id="paperLocked" hidden>This is a saved version. It stays as it was and does not follow the job. Choose Working copy to edit.</p>
+          <p class="paper-sync" id="paperLocked" hidden>This copy was issued and stays as it was. To change it, choose Working copy, edit, and issue again: it keeps the same number and becomes the next revise.</p>
           <div class="form-grid">
             <label>Document
               <select name="kind"><option value="quote">Quotation</option><option value="invoice">Invoice</option></select>

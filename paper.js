@@ -247,7 +247,7 @@
     <article class="a4" data-page="1">
       <header class="pp-band">
         <div><h1>${EN ? k.en : k.th}</h1>${EN ? "" : `<div class="pp-band-en">${k.en}</div>`}</div>
-        <div class="pp-band-meta"><b>${esc(d.no)}</b>${version ? `<span>${t(`ฉบับที่ ${version} / Version ${version}`, `Version ${version}`)}</span>` : ""}<span>${t("ออกวันที่", "Issued")} ${thDate(d.issued)}</span><span>${invoice ? `${t("ครบกำหนดชำระ", "Payment due")} ${thDate(due)}` : `${t("ยืนราคาถึง", "Valid until")} ${thDate(until)}`}</span></div>
+        <div class="pp-band-meta"><b>${esc(d.no)}</b>${version > 1 ? `<span>${t(`แก้ไขครั้งที่ ${version - 1} / Revise ${version - 1}`, `Revise ${version - 1}`)}</span>` : ""}<span>${t("ออกวันที่", "Issued")} ${thDate(d.issued)}</span><span>${invoice ? `${t("ครบกำหนดชำระ", "Payment due")} ${thDate(due)}` : `${t("ยืนราคาถึง", "Valid until")} ${thDate(until)}`}</span></div>
       </header>
       <div class="pp-body">
         <div class="pp-parties">
@@ -295,7 +295,7 @@
 
     const page2 = `
     <article class="a4" data-page="2">
-      <header class="pp-band slim"><h2>${EN ? "Terms &amp; Conditions" : `เงื่อนไขและข้อตกลง <em>Terms &amp; Conditions</em>`}</h2><span>${esc(d.no)}${version ? ` v${version}` : ""}</span></header>
+      <header class="pp-band slim"><h2>${EN ? "Terms &amp; Conditions" : `เงื่อนไขและข้อตกลง <em>Terms &amp; Conditions</em>`}</h2><span>${esc(d.no)}${version > 1 ? ` revise${version - 1}` : ""}</span></header>
       <div class="pp-body">
         <div class="pp-terms">${termsHTML}</div>
         <div class="pp-grow"></div>
@@ -325,15 +325,20 @@
     }
   }
   const versionsHere = () => (job.doc.versions || []).filter((v) => v.no === job.doc.no);
-  const pagesNow = () => (viewing ? viewing.html : pagesHTML(job));
+  // A document issued again for the same job keeps its number. The first issue is the original;
+  // every later one is revise 1, 2, 3. The working copy is the next one in line.
+  const nextN = () => Math.max(0, ...versionsHere().map((v) => v.n)) + 1;
+  const revise = (n, sep = " ") => (n > 1 ? `revise${sep}${n - 1}` : "");
+  const issueName = (n) => (n > 1 ? `Revise ${n - 1}` : "Original");
+  const pagesNow = () => (viewing ? viewing.html : pagesHTML(job, nextN()));
   // English copies are named and filed apart from the Thai ones
   const langTag = () => ((viewing ? viewing.lang : job.doc.lang) === "en" ? " EN" : "");
   const driveKey = () => (viewing ? `${viewing.no} v${viewing.n}` : job.doc.no) + langTag();
   function renderVersions() {
     const list = versionsHere();
     if (viewing && !list.some((v) => v.id === viewing.id)) viewing = null;
-    const fmt = (v) => `Version ${v.n}${v.lang === "en" ? " EN" : ""}, ${new Date(v.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}, ${FC.money(v.total)}`;
-    $("#paperVersion").innerHTML = `<option value="">Working copy, follows the job</option>` + list.map((v) => `<option value="${v.id}"${viewing?.id === v.id ? " selected" : ""}>${esc(fmt(v))}</option>`).join("");
+    const fmt = (v) => `${issueName(v.n)}${v.lang === "en" ? " EN" : ""}, ${new Date(v.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}, ${FC.money(v.total)}`;
+    $("#paperVersion").innerHTML = `<option value="">Working copy${nextN() > 1 ? ` (will be ${issueName(nextN()).toLowerCase()})` : ""}, follows the job</option>` + list.map((v) => `<option value="${v.id}"${viewing?.id === v.id ? " selected" : ""}>${esc(fmt(v))}</option>`).join("");
     $("#paperDrop").hidden = !viewing;
     $("#paperKeep").hidden = !!viewing;
     $("#paperLocked").hidden = !viewing;
@@ -343,7 +348,7 @@
     if (!live()) return;
     const d = job.doc, k = KINDS[d.kind];
     renderVersions();
-    $("#paperTitle").textContent = `${k.en} ${d.no}${viewing ? `, version ${viewing.n}` : ""}`;
+    $("#paperTitle").textContent = `${k.en} ${d.no}${viewing ? `, ${issueName(viewing.n).toLowerCase()}` : ""}`;
     const c = FC.jobCalc(job);
     const n = new Set(job.days.map((x) => x.date)).size;
     $("#paperSync").innerHTML = `Filled in from the job: ${esc(job.title || "Untitled")}, ${n} day${n === 1 ? "" : "s"}, ${esc((FC.PACKAGES[job.package] || "").toLowerCase())}, ${FC.money(c.total)}. Change days or rates in the job and this document follows. <button type="button" class="link-btn" id="paperEditJob">Open the job</button>`;
@@ -445,7 +450,7 @@
     return new Blob(chunks, { type: "application/pdf" });
   }
 
-  const fileName = () => `${job.doc.no}${viewing ? ` v${viewing.n}` : ""}${langTag()} ${job.title || "job"}`.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() + ".pdf";
+  const fileName = () => `${job.doc.no}${revise(viewing ? viewing.n : nextN(), "") ? ` ${revise(viewing ? viewing.n : nextN(), "")}` : ""}${langTag()} ${job.title || "job"}`.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() + ".pdf";
 
   async function buildPdf() {
     await loadH2C();
@@ -516,17 +521,20 @@
   function keepVersion() {
     live();
     const d = job.doc;
-    const n = Math.max(0, ...versionsHere().map((v) => v.n)) + 1;
+    const n = nextN();
+    // A working copy already filed in Drive becomes this issue's file instead of a second copy
+    const wk = d.no + langTag(), vk = `${d.no} v${n}${langTag()}`;
+    if (d.drive?.[wk]) { d.drive[vk] = d.drive[wk]; delete d.drive[wk]; }
     const v = { id: FC.uid(), n, no: d.no, kind: d.kind, lang: d.lang, at: new Date().toISOString(), total: FC.jobCalc(job).total, html: pagesHTML(job, n) };
     (d.versions ||= []).push(v);
     FC.save();
     viewing = v;
     renderPaper();
-    FC.toast(`Saved ${d.no} as version ${n}`);
+    FC.toast(`Saved ${d.no} as ${issueName(n).toLowerCase()}`);
     if (window.FCDrive?.ready()) onDrive();
   }
   function dropVersion() {
-    if (!viewing || !confirm(`Delete version ${viewing.n} of ${viewing.no}? This cannot be undone.`)) return;
+    if (!viewing || !confirm(`Delete ${issueName(viewing.n).toLowerCase()} of ${viewing.no}? This cannot be undone.`)) return;
     live();
     job.doc.versions = (job.doc.versions || []).filter((v) => v.id !== viewing.id);
     viewing = null;
