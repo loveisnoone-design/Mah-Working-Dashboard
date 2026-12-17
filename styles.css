@@ -1336,3 +1336,5 @@ form.viewing > .roles { display: none; }
 .cloud-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .cloud-actions .btn { flex: 1; justify-content: center; white-space: nowrap; }
 .cloud-signed p { margin: 0 0 10px; font-size: 14px; overflow-wrap: anywhere; }
+/* Room at the end of a phone sheet so a reminder toast never hides the last buttons */
+@media (max-width: 640px) { .sheet-body { padding-bottom: 120px; } }
