@@ -88,11 +88,15 @@
   async function script(payload, url = link()) {
     const token = await window.FCCloud?.token?.();
     if (!token) throw new DriveError("Sign in under Sync across devices first. Google Drive only accepts a signed-in device.", "signin");
-    let out;
-    try {
-      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ...payload, token }) });
-      out = await res.json();
-    } catch { throw new DriveError(navigator.onLine === false ? "You are offline. Connect and try again." : "Could not reach your Drive link. Check the link under Google Drive and try again.", "link"); }
+    let out, res;
+    try { res = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ...payload, token }) }); }
+    catch {
+      // Google answers a private or unauthorised script with a sign-in page, which the browser blocks
+      throw new DriveError(navigator.onLine === false ? "You are offline. Connect and try again."
+        : "Google did not let this page use the link. In Apps Script choose Deploy, Manage deployments, edit, and set Who has access to Anyone (not \"Anyone with Google account\"), then deploy a new version. Check: the link opened in a new tab should say \"Show Calendar Drive helper is running.\"", "link");
+    }
+    try { out = await res.json(); }
+    catch { throw new DriveError("The link answered, but not as the Show Calendar script. Paste the whole script again, save, and deploy a new version.", "link"); }
     if (!out?.ok) throw new DriveError(out?.error === "unauthorized" ? "Google Drive did not accept this device. Sign in again under Sync across devices." : "Google Drive could not save this. Try again.", "script");
     return out;
   }
