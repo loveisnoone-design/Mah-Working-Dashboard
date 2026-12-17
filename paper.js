@@ -112,7 +112,7 @@
     }
     if (p.pb) rows.push({
       th: "ค่าอุปกรณ์ระบบ Playback", en: "Equipment rental",
-      sub: `Mac Studio M5 Ultra พร้อมซอฟต์แวร์และชุดสายสัญญาณ: ${dateList(j.days.filter((d) => d.playback))}`,
+      sub: `Personal playback system kit: Mac Studio M5 Ultra พร้อมซอฟต์แวร์และชุดสายสัญญาณ: ${dateList(j.days.filter((d) => d.playback))}`,
       qty: p.pbDays, each: FC.num(r.playback), total: p.pb,
     });
     if (p.ext) rows.push({
@@ -198,6 +198,7 @@
           <div><div class="pp-lab">ชื่องาน / Project</div><b>${or(j.title, "ชื่องาน")}</b></div>
           <div><div class="pp-lab">สถานที่ / Venue</div><b>${venue ? esc(venue) : "–"}</b></div>
           <div><div class="pp-lab">วันที่ปฏิบัติงาน / Dates</div><b>${dateRange(j.days)}</b></div>
+          ${(j.roles || []).length ? `<div class="pp-roles"><div class="pp-lab">หน้าที่ / Role</div><b>${j.roles.filter((k) => FC.ROLES[k]).map((k) => FC.ROLES[k]).join(", ")}</b></div>` : ""}
         </div>
         <table class="pp-table">
           <thead><tr><th scope="col">รายการ / Description</th><th scope="col">จำนวน / Qty</th><th scope="col">ราคาต่อหน่วย</th><th scope="col">รวม (THB)</th></tr></thead>

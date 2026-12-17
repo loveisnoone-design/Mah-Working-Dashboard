@@ -134,3 +134,5 @@
   html.printing #printStage .a4 { width: 210mm; height: 297mm; zoom: 1; page-break-after: always; break-after: page; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   html.printing #printStage .a4:last-child { page-break-after: auto; break-after: auto; }
 }
+
+.pp-project .pp-roles { grid-column: 1 / -1; border-top: 1px solid #D6DCE6; padding-top: 10px; }

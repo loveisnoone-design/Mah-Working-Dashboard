@@ -10,6 +10,7 @@
   const DAY_TYPES = { show: "Show", setup: "Load-in / rehearsal", travel: "Travel", dark: "Dark" };
   const DAY_SHORT = { show: "", setup: "Load-in", travel: "Travel", dark: "Dark" };
   const PACKAGES = { small: "Small system", big: "Big system", oversea: "Overseas", custom: "Custom rate" };
+  const ROLES = { video: "Video operator", playback: "Playback operator", powerpoint: "PowerPoint operator", td: "Technical director" };
   const CONTACT_ROLES = ["Production manager", "Technical director", "LED / projection vendor"];
 
   const DEFAULT_RATES = {
@@ -65,7 +66,7 @@
     return {
       title: "", client: "", venue: "", city: "", status: "hold1", holdUntil: "", invoiceDue: "",
       package: "small", customRate: "", transport: "", days: [], notes: "", travel: "", tech: "",
-      contacts: CONTACT_ROLES.map((role) => ({ role, name: "", phone: "" })), kit: [],
+      contacts: CONTACT_ROLES.map((role) => ({ role, name: "", phone: "" })), kit: [], roles: [],
     };
   }
 
@@ -190,7 +191,7 @@
         seen.add(key + kit);
         out.push({
           level: "bad", jobIds: [A.j.id, B.j.id], when: date,
-          text: kit ? `Playback system is on two jobs on ${fmtDay(date)}` : `Two jobs on ${fmtDay(date)}`,
+          text: kit ? `Personal playback kit is on two jobs on ${fmtDay(date)}` : `Two jobs on ${fmtDay(date)}`,
           sub: `${A.j.title} (${STATUS[A.j.status]}) and ${B.j.title} (${STATUS[B.j.status]})`,
         });
       }
@@ -451,7 +452,7 @@
     if (kit.length) lines.push(["box", unpacked.length
       ? `<b>Kit:</b> ${unpacked.length} of ${kit.length} not packed yet${unpacked.length <= 3 ? ` (${unpacked.map((k) => esc(k.name)).join(", ")})` : ""}.`
       : `<b>Kit:</b> all ${kit.length} items packed.`]);
-    else if (d.playback) lines.push(["box", `<b>Playback system</b> is booked on this day.`]);
+    else if (d.playback) lines.push(["box", `<b>Personal playback system kit</b> is booked on this day.`]);
     const contact = (j.contacts || []).find((c) => c.name || c.phone);
     if (contact) lines.push(["phone", `<b>${esc(contact.role)}:</b> ${esc(contact.name || contact.phone)}${contact.name && contact.phone ? `, ${esc(contact.phone)}` : ""}.`]);
     if (todays.length > 1 || next.filter((x) => x.d.date === d.date).length > 1) lines.push(["alert", `<b>More than one job</b> is on this day. Check the list below.`]);
@@ -648,7 +649,7 @@
         <label>Call<input type="time" data-k="call" value="${esc(d.call)}" /></label>
         <label>Wrap<input type="time" data-k="wrap" value="${esc(d.wrap)}" /></label>
         <div class="day-tools">
-          <label class="check pb"><input type="checkbox" data-k="playback"${d.playback ? " checked" : ""} /> Playback</label>
+          <label class="check pb"><input type="checkbox" data-k="playback"${d.playback ? " checked" : ""} /> Personal playback system kit</label>
           <button type="button" class="icon-btn small" data-remove aria-label="Remove ${esc(d.date)}"${draft.days.length < 2 ? " disabled" : ""}>×</button>
         </div>
         <span class="day-note" data-note></span>
@@ -719,6 +720,8 @@
     }
     $("#clientOptions").innerHTML = [...new Set(state.jobs.map((j) => j.client).filter(Boolean))].sort().map((c) => `<option value="${esc(c)}"></option>`).join("");
     $$("details", jobForm).forEach((d) => { d.open = false; });
+    draft.roles ||= [];
+    $("#roleRow").innerHTML = Object.entries(ROLES).map(([k, label]) => `<label class="role-chip"><input type="checkbox" data-role="${k}"${draft.roles.includes(k) ? " checked" : ""} /><span>${label}</span></label>`).join("");
     renderDayRows(); renderFee(); renderContacts(); renderKit(); renderToggles();
 
     const issues = original ? computeIssues().filter((i) => i.jobIds.includes(original.id)) : [];
@@ -766,7 +769,7 @@
     const dayRows = days.map((d) => {
       const h = dayHours(d);
       const time = d.call ? `Call ${d.call}${d.wrap ? `, wrap ${d.wrap}` : ""}${h != null ? ` (${+h.toFixed(1)} hr)` : ""}` : "Standard day";
-      return row("when", esc(fmtLong(d.date)), `${esc(DAY_TYPES[d.type])}. ${time}${d.playback ? ". Playback system" : ""}`);
+      return row("when", esc(fmtLong(d.date)), `${esc(DAY_TYPES[d.type])}. ${time}${d.playback ? ". Personal playback system kit" : ""}`);
     }).join("");
     const contacts = (j.contacts || []).filter((c) => c.name || c.phone).map((c) =>
       row("who", esc(c.name || c.phone), esc([c.role, c.name ? c.phone : ""].filter(Boolean).join(", ")),
@@ -778,6 +781,7 @@
       <span class="brief-status view-status s-${j.status}">${esc(STATUS[j.status])}</span>
       <h3 class="view-title">${esc(j.title)}</h3>
       ${j.client ? `<p class="view-client">${esc(j.client)}</p>` : ""}
+      ${(j.roles || []).length ? `<ul class="view-roles" aria-label="Your role">${j.roles.filter((k) => ROLES[k]).map((k) => `<li>${ROLES[k]}</li>`).join("")}</ul>` : ""}
       <ul class="view-rows">
         ${dayRows}
         ${place ? row("where", esc(place), "", `<a class="btn ghost small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}">Map</a>`) : ""}
@@ -820,6 +824,7 @@
     const t = e.target;
     const row = t.closest("[data-i]");
     const val = t.type === "checkbox" ? t.checked : t.value;
+    if (t.dataset.role) { draft.roles = Object.keys(ROLES).filter((k) => $(`[data-role="${k}"]`, jobForm).checked); return; }
     if (row && t.dataset.k) {
       const i = +row.dataset.i;
       if (row.classList.contains("day-row")) { draft.days[i][t.dataset.k] = val; renderDayNotes(); renderFee(); }
@@ -892,7 +897,7 @@
     view = parseISO(job.days[0].date); view.setDate(1);
     render();
     syncSoon();
-    const clash = computeIssues().find((i) => i.level === "bad" && i.jobIds.includes(job.id) && /Two jobs|Playback/.test(i.text));
+    const clash = computeIssues().find((i) => i.level === "bad" && i.jobIds.includes(job.id) && /Two jobs|playback/i.test(i.text));
     if (clash) toast(clash.text, clash.sub, job.id);
   });
 
@@ -1155,7 +1160,7 @@
     get state() { return state; },
     save, render, uid, iso, parseISO, pad, addDays, money, num, jobCalc, dayHours, isHold, toast,
     openJob: (id) => openJob(id), markDirty: (j) => markDirty(j), syncSoon: () => syncSoon(),
-    STATUS, DAY_TYPES, DAY_SHORT, PACKAGES,
+    STATUS, ROLES, DAY_TYPES, DAY_SHORT, PACKAGES,
   };
 
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
