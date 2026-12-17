@@ -87,9 +87,11 @@ overtime, transport and the total. Change the job and the document follows.
 - Your own details are kept in this browser only. They are not sent to Google
   and are not part of the backup file.
 
-## Saved versions
+## Two looks
 
-- **Demo A** is kept in the `demo-a/` folder: warm glass look, phone home with brief and month calendar, glass sheets, read-first job card, desktop side panel. Open `demo-a/index.html` to use it. It shares your saved jobs with the main app.
-- **Demo B** is kept in the `demo-b/` folder: dusk look, countdown to the next call, job pass, day list with a Month switch. Open `demo-b/index.html` to use it. It shares your saved jobs with the main app.
-- The main app holds both: open **More** (or the bottom of the right column on desktop) and use **Look** to switch between Demo A and Demo B.
-- The main app holds both: open **More** (or the bottom of the right column on desktop) and use **Look** to switch between Demo A and Demo B.
+The app has two looks, and both always carry the latest changes:
+
+- **Demo A**: warm glass look.
+- **Demo B**: dusk look with a countdown to the next call.
+
+Open **More** (or the bottom of the right column on desktop) and use **Look** to switch. The `demo-a/` and `demo-b/` links open the app in that look.
