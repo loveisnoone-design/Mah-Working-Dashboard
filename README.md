@@ -87,6 +87,14 @@ overtime, transport and the total. Change the job and the document follows.
 - Your own details are kept in this browser only. They are not sent to Google
   and are not part of the backup file.
 
+## Sync across devices
+
+Open **More** (or the right column on desktop), create an account with your
+email and a password, then sign in with the same details on each device. Jobs,
+rates and reminder settings then stay the same everywhere and update within a
+few seconds. Changes made offline are merged in when you are back online.
+Your paperwork details (name, bank, tax ID) stay on each device.
+
 ## Two looks
 
 The app has two looks, and both always carry the latest changes:

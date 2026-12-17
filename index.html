@@ -103,6 +103,26 @@
           <button class="btn ghost" id="gcalAction">Connect Google Calendar</button>
         </section>
 
+        <section class="panel glass cloud" id="cloudPanel">
+          <h2>Sync across devices</h2>
+          <p class="panel-status" id="cloudStatus" role="status"></p>
+          <form id="cloudForm" class="cloud-form" autocomplete="on">
+            <label>Email <input type="email" name="email" autocomplete="username" required /></label>
+            <label>Password <input type="password" name="password" autocomplete="current-password" minlength="8" required /></label>
+            <div class="cloud-actions">
+              <button class="btn primary" type="submit">Sign in</button>
+              <button class="btn ghost" type="button" id="cloudSignUp">Create account</button>
+            </div>
+          </form>
+          <div id="cloudSigned" class="cloud-signed" hidden>
+            <p>Signed in as <b id="cloudWho"></b></p>
+            <div class="cloud-actions">
+              <button class="btn ghost" type="button" id="cloudNow">Sync now</button>
+              <button class="btn ghost" type="button" id="cloudSignOut">Sign out</button>
+            </div>
+          </div>
+        </section>
+
         <section class="panel data" id="dataPanel">
           <div class="look-row"><h2>Look</h2>
             <div class="look-switch" id="lookSwitch" role="group" aria-label="Look">
@@ -382,6 +402,8 @@
   <script src="app.js"></script>
   <script src="gcal.js"></script>
   <script src="glass.js"></script>
+  <script src="vendor/supabase.js"></script>
+  <script src="cloud.js"></script>
   <!-- Paperwork: quotation or invoice built from the job -->
   <dialog id="paperDialog" class="dialog paper-dialog">
     <div class="paper-shell">

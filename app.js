@@ -102,7 +102,7 @@
     return defaultState();
   }
   let state = load();
-  const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  const save = () => { localStorage.setItem(STORE_KEY, JSON.stringify(state)); window.FCCloud?.changed(); };
   const syncSoon = () => window.FCSync?.schedule();
   const markDirty = (j) => { j.gDirty = (j.gDirty || 0) + 1; };
 
@@ -1166,6 +1166,8 @@
   // ---------- Start ----------
   window.FC = {
     get state() { return state; },
+    // Take in the calendar from another device without marking it as a change made here
+    replaceState: (data) => { state = normalise(data); localStorage.setItem(STORE_KEY, JSON.stringify(state)); render(); },
     save, render, uid, iso, parseISO, pad, addDays, money, num, jobCalc, dayHours, isHold, toast,
     openJob: (id) => openJob(id), markDirty: (j) => markDirty(j), syncSoon: () => syncSoon(),
     STATUS, ROLES, DAY_TYPES, DAY_SHORT, PACKAGES,

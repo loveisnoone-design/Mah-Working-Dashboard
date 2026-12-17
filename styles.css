@@ -1328,3 +1328,11 @@ html[data-look="b"] .role-chip input:checked + span { background: #F6ECE5; borde
 .view-roles { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .view-roles li { padding: 4px 11px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; font-weight: 600; }
 form.viewing > .roles { display: none; }
+
+/* ================= Sync across devices ================= */
+.cloud-form { display: flex; flex-direction: column; gap: 10px; }
+.cloud-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.cloud-form input { width: 100%; min-width: 0; box-sizing: border-box; }
+.cloud-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.cloud-actions .btn { flex: 1; justify-content: center; white-space: nowrap; }
+.cloud-signed p { margin: 0 0 10px; font-size: 14px; overflow-wrap: anywhere; }
